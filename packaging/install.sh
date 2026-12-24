@@ -255,8 +255,8 @@ summary() {
   # Without the private networks that Docker and virtual machines make for themselves.
   for address in $(if command -v ip >/dev/null; then
     ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr)/ { sub("/.*", "", $4); print $4 }'
-  else hostname -I; fi 2>/dev/null); do
-    case "$address" in *:* | 172.17.*) ;; *) say "    http://$address:$(port)" ;; esac
+  else hostname -I | tr ' ' '\n' | grep -v '^172[.]17[.]'; fi 2>/dev/null); do
+    case "$address" in *:*) ;; *) say "    http://$address:$(port)" ;; esac
   done
   code="$(as_app setup-code </dev/null)"
   if [ -n "$code" ]; then
