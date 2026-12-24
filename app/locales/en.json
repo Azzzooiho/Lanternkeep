@@ -345,7 +345,7 @@
   "alert.line.start": "{name}: {what} Since {when}, and not solved yet.",
   "alert.line.end": "{name}: solved after {span}. {what}",
   "alert.line.both": "{name}: {what} It lasted {span}, from {when} to {until}, and is solved.",
-  "alert.test.title": "This is a test",
+  "alert.plain": "Open {app} to see what is going on.", "alert.test.title": "This is a test",
   "alert.test.body": "Messages from {app} arrive here.",
   "web.no_name.alert": "Its name can't be found, so it can't be checked.",
   "web.forbidden.alert": "Its name leads to an address that is never contacted.",

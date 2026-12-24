@@ -152,7 +152,7 @@ class Checker:
                         self._due[check_id] = tick + row["every"]
                         task = asyncio.create_task(self._one(conn, row, limit))
                         self._running[check_id] = task
-                        task.add_done_callback(lambda _, i=check_id: self._running.pop(i, None))
+                        task.add_done_callback(lambda _, i=check_id: self._finished(i))
                 if tick >= think_at:
                     think_at = tick + THINK_EVERY
                     self._think(conn, now, sending)
@@ -175,6 +175,10 @@ class Checker:
             db.put_setting(conn, "stopped", "1")
         finally:
             conn.close()
+
+    def _finished(self, check_id: int) -> None:
+        self._running.pop(check_id, None)
+        self._wake.set()  # a second try or a message may be due sooner than the loop thought
 
     def _think(self, conn: sqlite3.Connection, now: int, sending: dict[str, asyncio.Task]) -> None:
         """What the results mean, and who has to hear it. A fault in here may not stop the watching."""
@@ -246,7 +250,6 @@ class Checker:
                     reports.follow(conn, row, result.message not in ("heartbeat.late", "heartbeat.missed_maybe"), now)
             if (settled.retry or retry) and row["id"] in self._due:
                 self._due[row["id"]] = self._mono() + status.RETRY_AFTER
-                self._wake.set()
         except asyncio.CancelledError:
             raise
         except Exception:

@@ -93,7 +93,7 @@ def _lasted(i) -> str:
 
 
 def _started(conn, i) -> Message:
-    hint, X
+    hint, too = f"{i['message']}.try", others(conn, i)
     lines = [f"{i['label']}: {_what(i)}"]
     if i["affects"]:
         lines.append(text.t("alert.affects", what=i["affects"]))
@@ -198,10 +198,14 @@ async def send_due(conn: sqlite3.Connection, vault: Vault, name: str, clock=time
     late = row["failing_since"] if row["failing_since"] and now - row["failing_since"] >= HELD else None
     try:
         config = settings_of(conn, vault, name)
-        message = compose(conn, found, late, now)
     except Unreadable:
         _result(conn, name, found, now, NotSent("unreadable", lasting=True))
         return
+    try:
+        message = compose(conn, found, late, now)
+    except Exception:  # a mistake in the wording may not keep a problem secret
+        log.exception("A message could not be put in words")
+        message = Message(text.t("alert.many", n=len(found)), (text.t("alert.plain"),))
     _mark(conn, name, found, "sending", now)
     problem = None
     try:
