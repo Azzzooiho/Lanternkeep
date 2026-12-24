@@ -9,6 +9,7 @@
 #   --any-system      try on a system this was never tested on
 # "Update now" in the browser runs this same script, through a small systemd service (--web).
 set -euo pipefail
+umask 022 # the app itself must be able to read the program, however strict this server is
 
 APP=lanternkeep
 TITLE=Lanternkeep
