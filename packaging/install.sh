@@ -18,7 +18,7 @@ API=https://api.github.com
 DOWNLOADS="https://github.com/$REPO/releases/download"
 PROTOCOL="=https"
 # The public halves of the keys that may sign a release, separated by a space. Two only while a key is being replaced.
-SIGNING_KEYS=""
+SIGNING_KEYS="RWQMUrSsnyDf1FZrpnCOA+nlLnIE73hjTb29MOGB+09PiH1+H66jRFZz"
 HOME_DIR=/opt/$APP
 STATE_DIR=/var/lib/$APP-update                  # only root writes here; the app reads state.json
 MOST_BYTES=209715200
