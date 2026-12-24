@@ -1,11 +1,11 @@
 # Lanternkeep
 
-One page with a button for every app you host yourself. Click it and the app opens. No more addresses and ports to remember.
+A little village in which every app you host yourself is a building. Click it and the app opens. No more addresses and ports to remember.
 
-- A green dot means the app answers, a red one that it doesn't.
+- Lit windows and a green dot mean the app answers. A dark house and a red dot mean it doesn't.
 - Add, change, move or remove apps in the browser.
 - One password. Works only from your home network or through Tailscale.
-- One small Python program without extra libraries.
+- Two small Python files without extra libraries.
 
 ## Install or update
 

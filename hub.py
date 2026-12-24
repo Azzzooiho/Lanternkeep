@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import village
+
 NAME = "Lanternkeep"
 PORT = int(os.environ.get("HUB_PORT", "5268"))
 DATA = Path(os.environ.get("HUB_DATA", "data"))
@@ -166,6 +168,12 @@ class Dots:
             self.known[url] = (time.monotonic(), ok)
             self.busy.pop(url, None)
 
+    def last(self, url: str) -> str:
+        """What is known without looking: "up", "off", or nothing when that was too long ago."""
+        with lock:
+            at, ok = self.known.get(url, (-99, False))
+        return ("up" if ok else "off") if time.monotonic() - at < 60 else ""
+
     def now(self, urls: list[str]) -> dict[str, bool]:
         with lock:
             self.known = {u: v for u, v in self.known.items() if u in urls}
@@ -198,12 +206,22 @@ def note(text: str) -> str:
     return f'<p class="note" role="alert">{e(text)}</p>' if text else ""
 
 
+WORDS = {"up": "Online", "off": "Not answering", "": "Checking…"}
+
+
+def picture(apps: list[dict]) -> tuple[str, str]:
+    """The village as it is now, and a mark that changes when the picture does."""
+    houses = tuple(village.House(i, a["name"], a["url"], f"{a['name']}: {WORDS[dots.last(a['url'])]}", dots.last(a["url"]), a.get("look", i))
+                   for i, a in enumerate(apps))
+    return "".join(village.draw(houses, shape) for shape in village.SHAPES), hashlib.sha256(repr(houses).encode()).hexdigest()[:16]
+
+
 def tile(app: dict, number: int, count: int, edit: bool) -> str:
-    colour = int(hashlib.sha256(app["name"].lower().encode()).hexdigest(), 16) % 8
-    face = f'<span class="badge c{colour}" aria-hidden="true">{e(app["name"][0].upper())}</span><span class="name">{e(app["name"])}</span>'
+    drawn = village.house(*village.looks(app.get("look", number)), "up")
+    face = f'<svg class="own" viewBox="-60 -124 120 134" aria-hidden="true">{drawn}</svg><span class="name">{e(app["name"])}</span>'
     if not edit:
         return (f'<li><a class="tile" href="{e(app["url"])}" rel="noreferrer">{face}'
-                f'<span class="dot" data-app="{e(app["id"])}">Checking…</span></a></li>')
+                f'<span class="dot {dots.last(app["url"])}" data-app="{e(app["id"])}">{WORDS[dots.last(app["url"])]}</span></a></li>')
     move = "".join(
         f'<form method="post" action="/move"><input type="hidden" name="id" value="{e(app["id"])}"><input type="hidden" name="by" value="{by}">'
         f'<button class="plain" aria-label="Move {e(app["name"])} {word}"{" disabled" if off else ""}>{arrow}</button></form>'
@@ -216,10 +234,12 @@ def home(data: dict, edit: bool) -> str:
     tiles = "".join(tile(a, i, len(apps), edit) for i, a in enumerate(apps))
     more = "" if edit or not apps else '<a class="plain" href="/?edit=1">Edit</a>'
     done = '<a class="button" href="/">Done</a>' if edit else ""
+    drawn, mark = picture(apps)
+    scene = "" if edit else f'<div id="village" data-mark="{mark}">{drawn}</div>'
     empty = "" if apps else '<p class="empty">Add your first app. After that, one click opens it.</p>'
     return page(NAME, f"""<header><h1><img src="/static/icon.svg" alt="" width="34" height="34">{NAME}</h1><nav>{more}{done}
 <form method="post" action="/logout"><button class="plain">Sign out</button></form></nav></header>
-<main>{empty}<ul class="apps">{tiles}<li><a class="tile add" href="/app"><span class="badge" aria-hidden="true">+</span><span class="name">Add an app</span></a></li></ul></main>""")
+<main>{village.DEFS}{scene}{empty}<ul class="apps">{tiles}<li><a class="tile add" href="/app"><span class="plot" aria-hidden="true">+</span><span class="name">Add an app</span></a></li></ul></main>""")
 
 
 def app_form(app: dict, problem: str = "") -> str:
@@ -342,7 +362,11 @@ class Hub(BaseHTTPRequestHandler):
             return self.send(home(data, "edit" in ask))
         if parts.path == "/status":
             now = dots.now([a["url"] for a in data["apps"]])
-            return self.send(json.dumps({a["id"]: now[a["url"]] for a in data["apps"]}), kind="application/json")
+            drawn, mark = picture(data["apps"])
+            reply = {"apps": {a["id"]: now[a["url"]] for a in data["apps"]}}
+            if ask.get("mark") != mark:
+                reply |= {"mark": mark, "village": drawn}
+            return self.send(json.dumps(reply), kind="application/json")
         if parts.path == "/app":
             app = next((a for a in data["apps"] if a["id"] == ask.get("id")), {})
             return self.send(app_form(app))
@@ -447,7 +471,9 @@ class Hub(BaseHTTPRequestHandler):
             elif len(data["apps"]) >= MOST_APPS:
                 return self.send(app_form(typed, f"There is room for {MOST_APPS} apps. Remove one first."), 400)
             else:
-                data["apps"].append({"id": secrets.token_hex(4), "name": name, "url": url})
+                taken = {a.get("look", i) for i, a in enumerate(data["apps"])}
+                look = next(n for n in range(MOST_APPS + 1) if n not in taken)  # keeps its building when it moves
+                data["apps"].append({"id": secrets.token_hex(4), "name": name, "url": url, "look": look})
             save(data)
         self.go("/")
 

@@ -51,7 +51,7 @@ Wants=network-online.target
 User=$APP
 Environment=HUB_PORT=$1
 Environment=HUB_DATA=$DATA
-ExecStart=/usr/bin/python3 -I $FOLDER/hub.py
+ExecStart=/usr/bin/python3 -Es $FOLDER/hub.py
 Restart=always
 RestartSec=3
 UMask=0077
@@ -85,7 +85,7 @@ write_password_command() {
 set -euo pipefail
 [ "\$(id -u)" = 0 ] || { echo "Type sudo in front of it." >&2; exit 1; }
 port="\$(sed -n 's/^Environment=HUB_PORT=//p' $UNIT)"
-code="\$(cd / && runuser -u $APP -- env HUB_DATA=$DATA python3 -I $FOLDER/hub.py setup-code)"
+code="\$(cd / && runuser -u $APP -- env HUB_DATA=$DATA python3 -Es $FOLDER/hub.py setup-code)"
 ip="\$(python3 -I -c '
 import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -128,7 +128,7 @@ main() {
     curl -fsSL --proto '=https' --retry 3 "https://codeload.github.com/$REPO/tar.gz/$BRANCH" | tar -xz -C "$WORK/new" --strip-components=1 --no-same-owner \
       || stop "the download failed. Check the internet connection, then try again."
   fi
-  python3 -I -m py_compile "$WORK/new/hub.py" || stop "the download is damaged. Try again."
+  python3 -I -m py_compile "$WORK/new/hub.py" "$WORK/new/village.py" || stop "the download is damaged. Try again."
 
   say "Installing…"
   id $APP >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin $APP
@@ -138,7 +138,7 @@ main() {
   remove_old_parts
   rm -rf "$FOLDER"
   install -d -m 755 "$FOLDER" "$FOLDER/static"
-  install -m 644 "$WORK/new/hub.py" "$WORK/new/LICENSE" "$FOLDER/"
+  install -m 644 "$WORK/new/hub.py" "$WORK/new/village.py" "$WORK/new/LICENSE" "$FOLDER/"
   install -m 644 "$WORK"/new/static/* "$FOLDER/static/"
   rm -rf "$DROP"
   write_unit "$port"
@@ -152,7 +152,7 @@ main() {
 
   say ""
   say "Lanternkeep is running."
-  if (cd / && runuser -u $APP -- env HUB_DATA="$DATA" python3 -I "$FOLDER/hub.py" has-password); then
+  if (cd / && runuser -u $APP -- env HUB_DATA="$DATA" python3 -Es "$FOLDER/hub.py" has-password); then
     say "Open it as before, on port $port. Forgot your password? Type: sudo $APP-password"
   else
     $APP-password

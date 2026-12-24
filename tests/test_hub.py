@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import hub  # noqa: E402
+import village  # noqa: E402
 
 
 def serve(handler):
@@ -177,7 +178,7 @@ def test_add_change_move_and_remove(me):
     me.post("/app", name="Magpie", url="http://magpie.lan:6247/")
     me.post("/app", name="Hearthkeep", url="https://hearth.lan")
     home = me.get("/")
-    assert 'href="http://magpie.lan:6247/"' in home and home.index("Magpie") < home.index("Hearthkeep")
+    assert 'href="http://magpie.lan:6247/"' in home and home.rindex("Magpie") < home.rindex("Hearthkeep")
     first, second = apps()
     me.post("/move", id=first["id"], by="1")
     me.post("/move", id=first["id"], by="1")  # already last
@@ -217,7 +218,7 @@ def test_a_strange_name_stays_text(me):
 
 def test_green_and_red(me, app):
     put(f"http://127.0.0.1:{app.port}/x?y=1", "http://127.0.0.1:9/")
-    assert json.loads(me.get("/status")) == {"a0": True, "a1": False}
+    assert json.loads(me.get("/status"))["apps"] == {"a0": True, "a1": False}
     assert app.seen == ["/x?y=1"]
     me.get("/status")
     assert len(app.seen) == 1  # remembered for a while
@@ -230,7 +231,7 @@ def test_a_slow_app_holds_nobody_up(me, app):
     app.pause = 30
     put(f"http://127.0.0.1:{app.port}/")
     start = time.monotonic()
-    assert json.loads(me.get("/status")) == {"a0": False} and time.monotonic() - start < 11
+    assert json.loads(me.get("/status"))["apps"] == {"a0": False} and time.monotonic() - start < 11
 
 
 # --- odds and ends ---
@@ -257,4 +258,43 @@ def test_a_damaged_file_is_never_overwritten(me):
 def test_many_changes_at_once_all_stay(me):
     todo = [threading.Thread(target=Browser.post, args=(Browser(me.port), "/app"), kwargs={"headers": {"Cookie": me.cookie}, "name": f"App {i}", "url": f"http://{i}.lan"}) for i in range(20)]
     [t.start() for t in todo], [t.join() for t in todo]
-    assert len(apps()) == 20 and len(re.findall('class="dot"', me.get("/"))) == 20
+    assert len(apps()) == 20 and len(re.findall('class="dot ', me.get("/"))) == 20
+
+
+# --- the village ---
+
+
+@pytest.mark.parametrize("n", [0, 1, 3, 12, 30, 200])
+def test_every_app_is_one_building(n):
+    for shape in village.SHAPES:
+        spots = village.cells(shape, n)[0]
+        assert len(set(spots)) == len(spots) > n
+        drawn = village.draw(tuple(village.House(i, f"App {i}", f"http://{i}.lan", "x", "up", i) for i in range(n)), shape)
+        assert drawn.count('<a class="b"') == n and "nan" not in drawn
+    assert len({village.looks(i) for i in range(30)}) == 30
+
+
+def test_online_silent_and_unknown_look_different():
+    up, off, unknown = (village.house("inn", 20, s) for s in ("up", "off", ""))
+    assert len({up, off, unknown}) == 3 and "fog" in unknown and "fog" not in up + off
+    signs = [village.draw((village.House(0, "x", "http://x", "x", s, 0),), "desk").count('class="sign"') for s in ("up", "off", "")]
+    assert signs == [0, 1, 0]
+
+
+def test_the_village_follows_and_is_only_sent_when_it_changed(me, app):
+    put(f"http://127.0.0.1:{app.port}/", "http://127.0.0.1:9/")
+    home = me.get("/")
+    assert home.count('class="fog"') == 4  # two apps, in the phone and the desktop picture
+    first = json.loads(me.get(f"/status?mark={re.search('data-mark=.([0-9a-f]+)', home)[1]}"))
+    assert "fog" not in first["village"] and first["village"].count('class="sign"') == 2
+    assert "village" not in json.loads(me.get(f"/status?mark={first['mark']}"))
+    assert "Online" in me.get("/") and "fog" not in me.get("/")
+
+
+def test_an_app_keeps_its_building_when_it_moves(me):
+    for name in "abc":
+        me.post("/app", name=name, url=f"http://{name}.lan")
+    me.post("/move", id=apps()[0]["id"], by="1")
+    me.post("/remove", id=apps()[2]["id"])
+    me.post("/app", name="d", url="http://d.lan")
+    assert [(a["name"], a["look"]) for a in apps()] == [("b", 1), ("a", 0), ("d", 2)]
