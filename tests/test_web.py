@@ -135,6 +135,7 @@ def test_private_links(signed_in, config):
 
 def heartbeat_again(client):
     page = client.post("/projects/backup/checks/regular-sign-of-life/link").text
+    assert "It has no private link yet" not in page
     return re.search(r'value="http://testserver(/push/[\w-]+)"', page)[1]
 
 

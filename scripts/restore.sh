@@ -18,3 +18,4 @@ RESULT=0
 as_app restore "$COPY" || RESULT=$?
 has_systemd && systemctl start "$SERVICE"
 [ "$RESULT" = 0 ] || stop_with "nothing was restored. Your data is as it was."
+if has_systemd; then wait_until_alive || stop_with "the data is back, but the app did not start. See why with: journalctl -u $SERVICE -n 50"; fi

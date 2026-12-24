@@ -436,6 +436,8 @@ def create_app(config: Config) -> FastAPI:
         conn.execute("INSERT INTO push_links (check_id, token_hash, created_at) VALUES (?, ?, ?) "
                      "ON CONFLICT (check_id) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at",
                      (check["id"], auth.digest(token), now))
+        # The page is drawn before the checker gets to it, and shouldn't still say there is no link.
+        conn.execute("UPDATE check_state SET message = 'heartbeat.waiting' WHERE check_id = ? AND message = 'heartbeat.no_link'", (check["id"],))
         checker.look_again([check["id"]])
         return project_page(request, conn, user, slug, link=f"{request.url.scheme}://{request.url.netloc}/push/{token}", link_for=check["label"])
 
