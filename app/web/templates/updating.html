@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block title %}{{ t('updating.title') }}{% endblock %}
+{% block body %}<section class="door card" id="updating" data-away="{{ t('updating.away') }}" data-long="{{ t('updating.long') }}"><h1>{{ t('updating.title') }}</h1>
+<p class="lead" id="progress" role="status">{{ state.words }}</p><p class="hint">{{ t('updating.note') }}</p><p><a href="/about">{{ t('nav.about') }}</a></p></section>{% endblock %}

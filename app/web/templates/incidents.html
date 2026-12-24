@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('nav.incidents') }}{% endblock %}
+{% block body %}<h1>{{ t('nav.incidents') }}</h1>
+<section><h2>{{ t('incidents.now') }}</h2>{% if going %}{{ m.incidents(going) }}{% else %}<p>{{ t('incidents.none_now') }}</p>{% endif %}</section>
+<section><h2>{{ t('incidents.past') }}</h2>{% if past %}{{ m.incidents(past) }}{% else %}<p>{{ t('incidents.none_past') }}</p>{% endif %}</section>
+<section><h2>{{ t('calm.title') }}</h2><p class="hint">{{ t('calm.about_all') }}</p>{{ m.calm(calm.ends_at if calm else 0, lengths) }}
+{% for p in partly %}<p><a href="/projects/{{ p.slug }}">{{ p.name }}</a>: {{ t('calm.until', when=exact(p.ends_at)) }}</p>{% endfor %}</section>
+<p><a href="/settings/activity">{{ t('activity.see') }}</a></p>{% endblock %}

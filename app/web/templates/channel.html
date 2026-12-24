@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('channel.' ~ way.name ~ '.name') }}{% endblock %}
+{% block body %}<h1>{{ t('channel.' ~ way.name ~ '.name') }}</h1>{{ m.problem(problem) }}
+<ol class="steps">{% for n in range(1, 6) if has('channel.' ~ way.name ~ '.step.' ~ n) %}<li>{{ t('channel.' ~ way.name ~ '.step.' ~ n) }}</li>{% endfor %}</ol>
+{% if is_set %}<p class="note">{{ t('channel.hidden') }}</p>{% endif %}
+<form method="post" class="form" autocomplete="off">{% for s in way.settings %}{% set k = 'set.' ~ way.name ~ '.' ~ s.name %}{{ m.field(s.name, t(k), hint=t(k ~ '.hint'), wrong=wrong, required=s.required) }}{% endfor %}
+<div class="acts"><button>{{ t('form.save') }}</button><a class="button quiet" href="/settings/alerts">{{ t('form.cancel') }}</a></div></form>
+{% if is_set %}<form method="post" action="/settings/alerts/{{ way.name }}/remove"><p>{{ t('channel.remove_body') }}</p><button class="danger">{{ t('channel.remove') }}</button></form>{% endif %}{% endblock %}

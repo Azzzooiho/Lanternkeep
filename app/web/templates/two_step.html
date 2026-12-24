@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('two.title') }}{% endblock %}
+{% block body %}<h1>{{ t('two.title') }}</h1><p class="lead">{{ t('two.about') }}</p>{{ m.problem(problem) }}
+{% if user.two_step %}<p class="note">{{ t('two.left', n=left) }}</p>
+<section><h2>{{ t('two.turn_off') }}</h2><p>{{ t('two.off_note') }}</p><form method="post" action="/settings/two-step/off" class="form">
+{{ m.field('current', t('account.current'), 'password', auto='current-password', required=True) }}<button class="danger">{{ t('two.turn_off') }}</button></form></section>
+{% else %}<ol class="steps"><li>{{ t('two.step_app') }}</li>
+<li>{{ t('two.step_scan') }}<p><img class="qr" src="{{ picture }}" alt="{{ t('two.picture') }}" width="230" height="230"></p>
+<details><summary>{{ t('two.by_hand') }}</summary><p><code>{{ secret }}</code></p></details></li>
+<li>{{ t('two.step_code') }}<form method="post" action="/settings/two-step/on" class="form"><input type="hidden" name="sealed" value="{{ sealed }}">
+{{ m.field('code', t('code.label'), auto='one-time-code', required=True) }}{{ m.field('current', t('account.current'), 'password', auto='current-password', required=True) }}
+<button>{{ t('two.turn_on') }}</button></form></li></ol>{% endif %}<p><a href="/settings">{{ t('nav.back') }}</a></p>{% endblock %}

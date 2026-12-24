@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('arrange.title') }}{% endblock %}
+{% macro move(what, group, name, first, last) %}<form method="post" action="/arrange" class="acts"><input type="hidden" name="what" value="{{ what }}"><input type="hidden" name="group" value="{{ group }}">
+<button class="quiet" name="move" value="up"{% if first %} disabled{% endif %}>{{ t('arrange.up') }}<span class="hidden"> {{ name }}</span></button><button class="quiet" name="move" value="down"{% if last %} disabled{% endif %}>{{ t('arrange.down') }}<span class="hidden"> {{ name }}</span></button></form>{% endmacro %}
+{% block body %}<h1 id="top">{{ t('arrange.title') }}</h1><p>{{ t('arrange.about') }}</p>
+{% set named = groups|selectattr(0)|list %}
+{% for group, items in groups %}<section class="card"><div class="head"><h2>{{ group or t('arrange.no_group') }}</h2>{% if group and named|length > 1 %}{{ move('', group, group, loop.first, loop.index == named|length) }}{% endif %}</div>
+<ul class="history">{% for p in items %}<li id="p-{{ p.row.slug }}" class="move"><strong>{{ p.row.name }}</strong>{{ move(p.row.slug, group, p.row.name, loop.first, loop.last) }}</li>{% endfor %}</ul></section>{% endfor %}
+<p><a class="button" href="/?sort=own">{{ t('arrange.done') }}</a></p>{% endblock %}

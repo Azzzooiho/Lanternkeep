@@ -1,0 +1,33 @@
+{% import "_macros.html" as m %}
+<p class="state">{{ m.mark(state) }}{% if project.state == 'paused' %} {{ t('project.paused') }}{% elif project.state == 'archived' %} {{ t('project.archived') }}{% endif %}</p>
+{% if not checks and not problem %}<p>{{ t('project.no_checks') }}</p>{% endif %}
+{% for title, them in (('needs.on', needs[0]), ('needs.by', needs[1])) if them %}<p class="needs"><span class="hint">{{ t(title) }}</span> {% for n in them %}<span>{% if n.there %}<a href="/projects/{{ n.slug }}">{{ n.name }}</a>{% else %}{{ n.name }}{% endif %} {% if n.status %}{{ m.mark(n.status) }}{% else %}<span class="hint">({{ t('needs.gone') }})</span>{% endif %}</span>{% endfor %}</p>{% endfor %}
+{% if calm %}<p class="note">{{ t('calm.until', when=exact(calm)) }}</p>{% endif %}
+{% for i in incidents[0] %}<p class="note bad"><a href="/incidents/{{ i.id }}">{{ t('incidents.open_here') }}</a>{% if cause %} {{ t('home.because', name=cause) }}{% endif %}</p>{% endfor %}
+{% set trouble = needs[0]|selectattr('status', 'in', ('down', 'degraded'))|list %}{% if trouble and not cause and state in ('down', 'degraded', 'unknown') %}<p class="note">{{ t('needs.likely', name=trouble[0].name) }}</p>{% endif %}
+{% for c in checks %}{% set s = c.state %}<section class="card check-card" id="c-{{ c.key }}">
+<div class="head"><h2>{{ c.label }}</h2>{% if project.state == 'active' %}{{ m.mark(s.status) }}{% endif %}</div>
+{% if project.state == 'active' %}
+<p class="lead">{{ say(s.message, s.args) }}{% if s.trying_again %} <span class="hint">{{ t('check.trying') }}</span>{% endif %}</p>
+{% if s.status != 'ok' %}<dl>
+{% if s.since %}<dt>{{ t('check.since') }}</dt><dd>{{ ago(s.since) }} <span class="hint">({{ exact(s.since) }})</span></dd>{% endif %}
+{% if c.affects %}<dt>{{ t('check.affects') }}</dt><dd>{{ c.affects }}</dd>{% endif %}
+{% set hint = say(s.message ~ '.try', s.args) if has(s.message ~ '.try') else '' %}{% if hint %}<dt>{{ t('check.try') }}</dt><dd>{{ hint }}</dd>{% endif %}
+<dt>{{ t('check.good') }}</dt><dd>{{ ago(s.last_good) }}{% if s.last_good %} <span class="hint">({{ exact(s.last_good) }})</span>{% endif %}</dd></dl>{% endif %}
+{% if s.message == 'check.not_approved' %}<form method="post" action="/projects/{{ project.slug }}/checks/{{ c.key }}/approve"><input type="hidden" name="address" value="{{ c.target }}"><button>{{ t('check.approve', address=c.target) }}</button></form>{% endif %}
+{% endif %}
+{% if project.state == 'active' %}{% if c.report and c.type == 'heartbeat' and c.report.summary %}<p>{{ c.report.summary }}</p>{% endif %}
+{% if c.parts %}<ul class="parts">{% for p in c.parts %}<li id="c-{{ p.key }}">{{ m.mark(p.state.status) }}<div><strong>{{ p.label }}</strong> <span>{{ say(p.state.message, p.state.args) }}</span>
+{% if p.state.status != 'ok' %}{% if p.affects %}<p>{{ t('check.affects') }}: {{ p.affects }}</p>{% endif %}{% set hint = say(p.state.message ~ '.try', p.state.args) if has(p.state.message ~ '.try') else '' %}{% if hint %}<p>{{ t('check.try') }}: {{ hint }}</p>{% endif %}
+<p class="hint">{{ t('check.last_good', when=ago(p.state.last_good)) }}</p>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
+{% if c.metrics %}{% if s.status == 'unknown' or s.message.startswith('web.') or s.message == 'heartbeat.late' %}<p class="hint">{{ t('number.old', when=ago(c.report.at)) }}</p>{% endif %}<div class="numbers">{% for n in c.metrics if '.' not in n.key %}{{ m.number(n.label, n.value, n.unit, n.high) }}{% endfor %}</div>{% endif %}{% endif %}
+<details id="d-{{ c.key }}"><summary>{{ t('detail.title') }}</summary><dl><dt>{{ t('check.type') }}</dt><dd>{{ t('check.' ~ c.type ~ '.name') }}</dd>
+{% if c.target %}<dt>{{ t('check.address') }}</dt><dd><code>{{ c.target }}</code></dd>{% endif %}
+{% if c.type != 'heartbeat' %}<dt>{{ t('check.how_often') }}</dt><dd>{{ every(c.every) }}</dd>{% endif %}
+<dt>{{ t('check.last_run') }}</dt><dd>{{ exact(s.last_run) }}</dd>{% if c.report and c.report.version %}<dt>{{ t('own.version') }}</dt><dd>{{ c.report.version }}</dd>{% endif %}{% if s.detail %}<dt>{{ t('check.answer') }}</dt><dd><code>{{ s.detail }}</code></dd>{% endif %}</dl></details>
+{% if project.state != 'archived' %}<div class="acts">{% if c.has_charts %}<a class="button quiet" href="/projects/{{ project.slug }}/checks/{{ c.key }}/charts">{{ t('chart.show') }}<span class="hidden"> {{ c.label }}</span></a>{% endif %}<a class="button quiet" href="/projects/{{ project.slug }}/checks/{{ c.key }}">{{ t('check.edit') }}<span class="hidden"> {{ c.label }}</span></a>
+{% if c.type == 'heartbeat' %}<form method="post" action="/projects/{{ project.slug }}/checks/{{ c.key }}/link"><button class="{{ 'quiet' if c.has_link }}">{{ t('link.again' if c.has_link else 'link.make') }}</button></form>
+{% elif project.state == 'active' %}<form method="post" action="/projects/{{ project.slug }}/checks/{{ c.key }}/run"><button class="quiet">{{ t('check.now') }}<span class="hidden"> {{ c.label }}</span></button></form>{% endif %}</div>{% endif %}
+</section>{% endfor %}
+{% if news %}<section><h2>{{ t('news.title') }}</h2><ul class="history">{% for n in news %}<li><span>{{ t('news.' ~ n.kind, name=n.label) }}</span> <span class="hint">{{ exact(n.at) }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% if changes %}<section><h2>{{ t('history.title') }}</h2><ul class="history">{% for h in changes %}<li>{{ m.mark(h.status) }} <span>{{ h.label }}{% if h.message %}: {{ t('history.' ~ h.message) if has('history.' ~ h.message) else say(h.message, h.args) }}{% endif %}</span> <span class="hint">{{ exact(h.at) }}</span></li>{% endfor %}</ul></section>{% endif %}

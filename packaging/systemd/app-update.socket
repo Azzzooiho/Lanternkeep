@@ -1,0 +1,14 @@
+[Unit]
+Description=Where the @APP@ page asks for an update
+
+[Socket]
+# Only the app and root may knock.
+ListenStream=/run/@APP@-update.sock
+SocketUser=root
+SocketGroup=@APP@
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

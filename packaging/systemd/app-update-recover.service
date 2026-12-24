@@ -1,0 +1,13 @@
+[Unit]
+Description=Undo a @APP@ update that was cut off by a power cut
+ConditionPathExists=/var/lib/@APP@-update/pending
+After=local-fs.target
+Before=@APP@.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/@APP@/current/packaging/install.sh --recover
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=multi-user.target

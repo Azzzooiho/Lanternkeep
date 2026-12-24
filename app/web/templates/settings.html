@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('nav.settings') }}{% endblock %}
+{% block body %}<h1>{{ t('nav.settings') }}</h1>{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}{{ m.problem(problem) }}
+<section><h2>{{ t('look.title') }}</h2><form class="acts" method="post" action="/settings/look">{% for l in ('auto', 'light', 'dark') %}<button name="look" value="{{ l }}" class="{{ 'quiet' if (look or 'auto') != l }}" aria-pressed="{{ 'true' if (look or 'auto') == l else 'false' }}">{{ t('look.' ~ l) }}</button>{% endfor %}</form></section>
+<section><h2>{{ t('alerts.title') }}</h2><p>{{ t('alerts.about') }}</p><p><a href="/settings/alerts">{{ t('alerts.open') }}</a></p></section>
+<section><h2>{{ t('outside.title') }}</h2><p>{{ t('outside.is_set' if outside.set else 'own.warning') }}</p><p><a href="/settings/outside">{{ t('outside.open' if outside.set else 'hint.set_up') }}</a></p></section>
+<section><h2>{{ t('tester.title') }}</h2><p>{{ t('tester.about') }}</p><p><a href="/tester">{{ t('tester.open') }}</a></p></section>
+<section><h2>{{ t('archive.title') }}</h2><p><a href="/archive">{{ t('archive.see', n=archived) }}</a></p></section>
+<section><h2>{{ t('account.change') }}</h2><p>{{ t('account.change_note') }}</p><form method="post" action="/settings/password" class="form">
+<input type="hidden" name="username" value="{{ user.name }}" autocomplete="username">
+{{ m.field('current', t('account.current'), 'password', auto='current-password', required=True) }}{{ m.field('password', t('account.new'), 'password', auto='new-password', hint=t('account.hint', n=10), required=True) }}{{ m.field('again', t('account.again'), 'password', auto='new-password', required=True) }}
+<button>{{ t('account.change') }}</button></form><form method="post" action="/logout"><button class="quiet">{{ t('account.logout') }}</button></form></section>
+<section><h2>{{ t('two.title') }}</h2><p>{{ t('two.about') }}</p><p><a href="/settings/two-step">{{ t('two.is_on' if user.two_step else 'two.turn_on') }}</a></p></section>
+<section><h2>{{ t('activity.title') }}</h2><p>{{ t('activity.about') }}</p><p><a href="/settings/activity">{{ t('activity.see') }}</a></p></section>
+<section id="places"><h2>{{ t('places.title') }}</h2><p>{{ t('places.about') }}</p><ul class="history">{% for ip, where in places %}<li><span class="hint">{{ t('places.' ~ where) }}</span> <code>http://{{ ip }}:{{ port }}</code> <button class="quiet copy" type="button" data-copy="http://{{ ip }}:{{ port }}" data-done="{{ t('places.copied') }}" hidden>{{ t('places.copy') }}</button></li>{% else %}<li>{{ t('places.none') }}</li>{% endfor %}</ul>
+{% if tried is defined %}<div class="note" role="status">{% for ip, fine in tried %}<p>{{ m.mark('ok' if fine else 'down', False) }} {{ t('places.fine' if fine else 'places.fails', where=ip) }}</p>{% else %}<p>{{ t('places.none') }}</p>{% endfor %}<p>{{ t('places.rest', port=port) }}</p></div>{% endif %}
+<form method="post" action="/settings/connection#places"><button class="quiet">{{ t('places.check') }}</button></form></section>
+<section><h2>{{ t('own.title') }}</h2><dl>
+<dt>{{ t('own.checker') }}</dt><dd>{{ t('own.running' if watching else 'own.stopped') }}</dd>
+{% if memory %}<dt>{{ t('own.memory') }}</dt><dd>{{ memory }} MB</dd>{% endif %}
+<dt>{{ t('own.database') }}</dt><dd>{{ '%.1f' % sizes.database }} MB</dd><dt>{{ t('own.backups') }}</dt><dd>{{ '%.1f' % sizes.backups }} MB</dd>
+<dt>{{ t('own.files') }}</dt><dd><code>{{ folder }}</code></dd></dl>
+{% if gaps %}<h3>{{ t('own.gaps') }}</h3><ul class="history">{% for g in gaps %}<li>{{ t('gap.' ~ g.cause) }} <span class="hint">{{ exact(g.started_at) }}{% if g.ended_at > g.started_at %} ({{ every(g.ended_at - g.started_at) }}){% endif %}</span></li>{% endfor %}</ul>{% endif %}</section>{% endblock %}

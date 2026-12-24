@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('tester.title') }}{% endblock %}
+{% block body %}<h1>{{ t('tester.title') }}</h1><p>{{ t('tester.about') }}</p>{{ m.problem(problem) }}
+{% if result %}<section class="card" role="status"><div class="head"><h2>{{ t('tester.good' if report and not problems else 'tester.almost' if report else 'tester.bad') }}</h2>{{ m.mark(result.status) }}</div>
+{% if page_at %}<p class="hint">{{ t('tester.looked_at', address=page_at) }}</p>{% endif %}
+{% if not report %}<p class="lead">{{ say(result.message, result.args) }}</p>{% if has(result.message ~ '.try') %}<p>{{ say(result.message ~ '.try', result.args) }}</p>{% endif %}{% endif %}
+{% if problems %}<h3>{{ t('tester.ignored' if report else 'tester.fix') }}</h3><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+{% if report %}<h3>{{ report.name }}</h3><p>{{ say(result.message, result.args) }}</p>{% include "_report.html" %}{% endif %}</section>{% endif %}
+<form method="post" class="form"><input type="hidden" name="way" value="address"><h2>{{ t('tester.address') }}</h2>
+{{ m.field('url', t('set.contract.url'), value=form.url or '', hint=t('set.contract.url.hint'), wrong=wrong, required=True) }}{{ m.field('token', t('set.token'), 'password', hint=t('set.token.hint'), wrong=wrong) }}
+<label class="tick"><input type="checkbox" name="any_certificate"{% if form.any_certificate == 'on' %} checked{% endif %}> {{ t('set.contract.any_certificate') }}</label>
+<button>{{ t('tester.go') }}</button></form>
+<form method="post" class="form"><input type="hidden" name="way" value="text"><h2>{{ t('tester.text') }}</h2><label for="reply">{{ t('tester.reply') }}</label><textarea id="reply" name="reply" rows="10" spellcheck="false" required>{{ form.reply or '' }}</textarea><button>{{ t('tester.go') }}</button></form>
+<p><a href="/contract/v1.schema.json">{{ t('tester.schema') }}</a></p>{% endblock %}

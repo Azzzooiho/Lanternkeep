@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('two.title') }}{% endblock %}
+{% block body %}<section class="door card"><h1>{{ t('code.title') }}</h1>{{ m.problem(problem) }}
+<form method="post" action="/login/code">
+{{ m.field('code', t('code.label'), auto='one-time-code', hint=t('code.hint'), required=True) }}
+<button>{{ t('login.button') }}</button></form><p><a href="/login">{{ t('nav.back') }}</a></p></section>{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('add.contract') }}{% endblock %}
+{% block body %}<h1>{{ t('add.contract') }}</h1><p>{{ t('smart.about') }}</p>{{ m.problem(problem) }}
+{% if result %}<div class="note bad" role="alert"><p><strong>{{ t('smart.failed') }}</strong> {{ say(result.message, result.args) }}</p>{% if has(result.message ~ '.try') %}<p>{{ say(result.message ~ '.try', result.args) }}</p>{% endif %}
+{% if problems and problems|length > 1 %}<ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}<p><a href="/projects/new?type=web">{{ t('smart.simple') }}</a></p></div>{% endif %}
+<form method="post" action="/projects/new/look" class="form">
+{{ m.field('url', t('set.contract.url'), value=form.url or '', hint=t('set.contract.url.hint'), wrong=wrong, required=True) }}
+{{ m.field('token', t('set.token'), 'password', hint=t('set.token.hint'), wrong=wrong) }}
+<details{% if form.any_certificate %} open{% endif %}><summary>{{ t('form.advanced') }}</summary><label class="tick"><input type="checkbox" name="any_certificate"{% if form.any_certificate == 'on' %} checked{% endif %}> {{ t('set.contract.any_certificate') }}</label></details>
+<p class="hint">{{ t('smart.contact') }}</p>
+<div class="acts"><button>{{ t('smart.look') }}</button><a class="button quiet" href="/projects/new">{{ t('form.cancel') }}</a></div></form>{% endblock %}

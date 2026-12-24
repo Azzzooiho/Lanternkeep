@@ -1,0 +1,2 @@
+{% import "_macros.html" as m %}<header id="sky"{% if live %} hx-swap-oob="true"{% endif %}><h1 class="headline">{{ m.mark(headline[0], False) }}<span>{{ t(headline[1], **headline[2]) }}</span></h1>
+{% for p in projects if p.status in ('down', 'degraded') and p.row.id not in causes and p.row.id not in calm %}{% if loop.first %}<p>{{ story(p, p.row.name)|join(' ') }} <a href="/projects/{{ p.row.slug }}">{{ t('story.more', name=p.row.name) }}</a></p>{% endif %}{% endfor %}</header>

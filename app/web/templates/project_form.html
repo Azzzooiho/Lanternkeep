@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('project.edit') }}{% endblock %}
+{% block body %}<h1>{{ t('project.edit_title', name=project.name) }}</h1>{{ m.problem(problem) }}{{ m.other(other) }}
+<form method="post" class="form"><input type="hidden" name="seen" value="{{ seen }}">
+{{ m.field('name', t('set.project'), value=form.name, wrong=wrong, required=True) }}
+{{ m.field('description', t('set.description'), value=form.description, wrong=wrong) }}
+{{ m.field('link', t('set.link'), value=form.link, hint=t('set.link.hint'), wrong=wrong) }}
+{{ m.field('group', t('set.group'), value=form.group, hint=t('set.group.hint'), wrong=wrong) }}
+<div class="field"><label for="f-alerts">{{ t('set.alerts') }}</label><p class="hint" id="h-alerts">{{ t('set.alerts.hint') }}</p><select id="f-alerts" name="alerts" aria-describedby="h-alerts"{% if wrong == 'alerts' %} aria-invalid="true"{% endif %}>{% for a in ('', 'urgent', 'minor', 'off') %}<option value="{{ a }}"{% if form.alerts == a %} selected{% endif %}>{{ t('set.alerts.' ~ (a or 'auto')) }}</option>{% endfor %}</select></div>
+<fieldset class="looks"{% if wrong == 'building' %} aria-invalid="true"{% endif %}><legend>{{ t('set.building') }}</legend><p class="hint">{{ t('set.building.hint') }}</p>{{ defs }}
+<div>{% for k, drawing in [('', kinds.pop(''))] + (kinds.items()|list) %}<label><input type="radio" name="building" value="{{ k }}"{% if (form.building or '') == k %} checked{% endif %}>{{ drawing }}<span>{{ t('building.' ~ k) if k else t('look.automatic') }}</span></label>{% endfor %}</div></fieldset>
+<div class="field"><label for="f-colour">{{ t('set.colour') }}</label><select id="f-colour" name="colour"{% if wrong == 'colour' %} aria-invalid="true"{% endif %}><option value="">{{ t('look.automatic') }}</option>{% for name, hex in colours.items() %}<option value="{{ hex }}"{% if form.colour == hex %} selected{% endif %}>{{ t('colour.' ~ name) }}</option>{% endfor %}{% if form.colour and form.colour not in colours.values() %}<option value="{{ form.colour }}" selected>{{ t('look.own', name=form.colour) }}</option>{% endif %}</select></div>
+{% if others %}<fieldset{% if wrong == 'depends_on' %} aria-invalid="true"{% endif %}><legend>{{ t('set.needs') }}</legend><p class="hint">{{ t('set.needs.hint') }}</p>{% for o in others %}<label class="tick"><input type="checkbox" name="needs" value="{{ o.slug }}"{% if o.slug in chosen %} checked{% endif %}> {{ o.name }}</label>{% endfor %}</fieldset>{% endif %}
+<div class="acts"><button>{{ t('form.save') }}</button><a class="button quiet" href="/projects/{{ project.slug }}">{{ t('form.cancel') }}</a></div></form>{% endblock %}
