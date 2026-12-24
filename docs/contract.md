@@ -44,7 +44,7 @@ Only the fields in **bold** are required. Lanternkeep ignores fields it doesn't 
 | `links` | At most 10, each with `label` and `url`. The first one becomes the **Open** button |
 | `checks` | At most 50, see below |
 | `metrics` | At most 50 numbers: **`id`**, **`label`**, **`value`**, and optionally `unit` and `max` |
-| `look` | `building` (a style name) and `colour` (such as `#d9822b`) for the settlement on the home page |
+| `look` | `building` (a style name) and `colour` (such as `#d9822b`) for the village on the home page. Buildings: `cottage`, `tower`, `barn`, `mill`, `inn`, `forge`, `library`, `house`, `hall`. Any other name gets an automatic one, and the owner can always choose something else |
 
 Each item in `checks`:
 

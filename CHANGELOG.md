@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.6.0]
+
+- **The village:** every project is a building below the lantern tower. Lit windows are fine, flickering means trouble, dark means down, and fog means unknown. A sign and the list say the same.
+- **It grows without moving:** a new project gets the next free place, and the view zooms out. No building ever changes neighbours.
+- **Choose a building and its colour** under Edit, or let the project ask for one.
+- **Wall mode:** a full screen without buttons, for a spare tablet or monitor.
+- **New look** for the whole app, by day and by night.
+- **Clearer sentences:** "Magpie stopped answering 5 minutes ago" comes first, then what it affects and what to try.
+
 ## [0.5.0]
 
 - **Homelab page:** machines, internet and power in one place, with simple charts.

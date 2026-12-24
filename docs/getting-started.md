@@ -83,6 +83,14 @@ Lanternkeep can't send anything when its own machine, the power or your internet
 
 More about this: [Watching your homelab](homelab.md).
 
+## 9. Put it on a wall (optional)
+
+1. On the spare tablet or monitor, open Lanternkeep and sign in.
+2. On the home page, press **Wall mode**, then tap the screen once for full screen.
+3. In the settings of the tablet, turn off the automatic screen lock. A web page without https can't do that for you.
+
+You have to sign in again after 60 days. If the page loses contact, it turns grey and says so.
+
 ## Later
 
 - **Updating:** when **New version** appears at the top, open **About** and press **Update now**.

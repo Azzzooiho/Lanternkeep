@@ -5,7 +5,7 @@ if (live) {
   const ask = () => { if (!document.hidden && !live.querySelector('details[open]')) document.body.dispatchEvent(new Event('tick')); };
   const judge = () => {
     const old = Date.now() - last > 45000 && !live.querySelector('details[open]');
-    lost.hidden = !old; live.classList.toggle('old', old);
+    lost.hidden = !old; document.body.classList.toggle('old', old);
     if (old) lost.querySelector('span').textContent = new Date(last).toLocaleTimeString();
   };
   document.body.addEventListener('htmx:afterRequest', e => { if (e.detail.successful) last = Date.now(); judge(); });
@@ -98,3 +98,18 @@ document.addEventListener('pointerout', e => {
   const plot = e.target.closest?.('.plot');
   if (plot && !plot.contains(e.relatedTarget)) { plot.querySelector('.here').setAttribute('hidden', ''); plot.querySelector('.tip').hidden = true; }
 });
+
+/* The village: animations rest while nobody looks, and pointing at a building shows its name. */
+document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('away', document.hidden));
+const near = e => {
+  const n = e.target.closest?.('.b')?.dataset.n;
+  for (const x of document.querySelectorAll('.name.near')) x.classList.remove('near');
+  if (n) for (const x of document.querySelectorAll(`.name[data-n="${n}"]`)) x.classList.add('near');
+};
+if (document.getElementById('scene')) document.addEventListener('pointerover', near);
+
+/* Wall mode has no controls: a tap anywhere switches full screen on and off. */
+if (document.body.classList.contains('wall')) {
+  setTimeout(() => { document.getElementById('wall-hint').hidden = true; }, 8000);
+  document.addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {}));
+}

@@ -6,14 +6,15 @@
 <meta name="color-scheme" content="light dark">
 <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
 <title>{% block title %}{% endblock %} · {{ app_name }}</title>
+<link rel="preload" href="/static/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js?v={{ version }}" defer></script>
 </head>
-<body>
+<body{% if shape %} class="{{ shape }}"{% endif %}>
 <a class="skip" href="#main">{{ t('nav.skip') }}</a>
-{% if user %}
+{% block top %}{% if user %}
 <header class="top">
   <a class="brand" href="/">{{ app_name }}</a>
   <nav aria-label="{{ t('nav.label') }}">
@@ -25,7 +26,7 @@
     <a href="/about"{% if here == 'about' %} aria-current="page"{% endif %}>{{ t('nav.about') }}{% if newer %} <span class="badge">{{ t('nav.newer') }}</span>{% endif %}</a>
   </nav>
 </header>
-{% endif %}
+{% endif %}{% endblock %}
 {% if user %}<dialog id="search" aria-label="{{ t('search.title') }}"><label for="search-text">{{ t('search.title') }}</label><input id="search-text" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-found"><ul id="search-found" role="listbox" aria-label="{{ t('search.title') }}"></ul><p class="hint" id="search-none" hidden>{{ t('search.none') }}</p><p class="hint">{{ t('search.keys') }}</p></dialog>{% endif %}
 <p id="lost" class="note bad" role="status" hidden>{{ t('live.lost') }} <span></span></p>
 <main id="main" tabindex="-1">{% block body %}{% endblock %}</main>

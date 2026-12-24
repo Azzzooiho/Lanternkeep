@@ -15,8 +15,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
-from app import activity, backup, contract, projects, tokens, updates
+from app import activity, backup, contract, projects, scene, tokens, updates
 from app import db as database
 from app.checks import types
 from app.checks.base import STATUSES, BadSetting, CheckType, Setting, shown_target
@@ -24,13 +25,15 @@ from app.engine import reports
 from app.config import PRODUCT_NAME, VERSION, Config
 from app.engine.checker import Checker
 from app.vault import Vault
-from app.web import about, account, auth, homelab, plug, text, trouble, view
+from app.web import about, account, auth, homelab, plug, text, trouble, view, village
+from app.web.story import advice, story
 
 HERE = Path(__file__).parent
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
        "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 # Cookies are shared by every app on the same machine, whatever its port, so these names must be our own.
 LOOK = "tower_look"
+COLOURS = {"red": "#b8452f", "orange": "#c97b2a", "yellow": "#c2a52c", "green": "#4e9a4a", "teal": "#2f9489", "blue": "#3d74b8", "purple": "#7a52b3", "pink": "#b84d8c", "grey": "#808a8c"}
 MOST_FORM = 64 * 1024
 
 
@@ -179,7 +182,10 @@ def create_app(config: Config) -> FastAPI:
         sort = sort if sort in view.SORTS else "status"
         found = view.overview(conn, now, sort)
         causes, calm = view.causes(conn), view.calm(conn, now)
-        return page(request, template, user=user, here="home", projects=found, sort=sort, sorts=view.SORTS,
+        all_ = village.houses(found)
+        mark, where = village.mark(all_), "wall" if template.startswith(("wall", "_wall")) else "home"
+        return page(request, template, user=user, here="home", projects=found, sort=sort, sorts=view.SORTS, now=now, mark=mark,
+                    picture=village.picture(all_, where) if request.query_params.get("scene") != mark else "", story=story, advice=advice,
                     headline=view.headline(found, watching(), causes, set(calm)), causes=causes, calm=calm,
                     hints=trouble.hints(conn, vault, now) if found else [], misnamed=projects.misnamed(config.project_dir))
 
@@ -189,7 +195,15 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/list")
     def home_list(request: Request, conn: Db, user: User, sort: str = "status"):
-        return home_page(request, conn, user, "_list.html", sort)
+        return home_page(request, conn, user, "_live.html", sort)
+
+    @app.get("/wall")
+    def wall(request: Request, conn: Db, user: User):
+        return home_page(request, conn, user, "wall.html", "status")
+
+    @app.get("/wall/live")
+    def wall_live(request: Request, conn: Db, user: User):
+        return home_page(request, conn, user, "_wall.html", "status")
 
     # --- projects -----------------------------------------------------------------------------
 
@@ -277,7 +291,7 @@ def create_app(config: Config) -> FastAPI:
                     needs=view.needs_of(conn, project, now), news=view.came_and_went(conn, project["id"], now),
                     calm=view.calm(conn, now).get(project["id"]), calm_own=trouble.maintenance(conn, now, project["id"]) is not None, lengths=list(trouble.LENGTHS),
                     incidents=trouble.problems(conn, project["id"], 5), cause=view.causes(conn).get(project["id"]),
-                    link_out=view.ProjectView(project, "", checks).link, versions=plug.versions(conn, slug) if not more.get("live") else [],
+                    link_out=view.ProjectView(project, "", checks).link, building=village.small(view.ProjectView(project, view.project_status(project, checks), view.flat(checks))), versions=plug.versions(conn, slug) if not more.get("live") else [],
                     file_name=f"{slug}.toml", file_gone=not project["file_hash"], **more)
 
     @app.get("/projects/{slug}")
@@ -313,14 +327,14 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/projects/{slug}/edit")
     def edit_project(request: Request, conn: Db, user: User, slug: str):
         project = the_project(conn, slug)
-        form = {"name": project["name"], "description": project["description"], "link": project["link"], "group": project["grp"], "alerts": project["alerts"]}
+        form = {"name": project["name"], "description": project["description"], "link": project["link"], "group": project["grp"], "alerts": project["alerts"], "building": project["building"], "colour": project["colour"]}
         chosen = [r[0] for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ?", (project["id"],))]
         return project_form(request, conn, user, project, form=form, chosen=chosen, seen=project["file_hash"])
 
     def project_form(request, conn, user, project, status: int = 200, **more):
         others = conn.execute("SELECT slug, name FROM projects WHERE state != 'archived' AND slug != ? ORDER BY name COLLATE NOCASE",
                               (project["slug"],)).fetchall()
-        return page(request, "project_form.html", status, user=user, here="home", project=project, others=others, **more)
+        return page(request, "project_form.html", status, user=user, here="home", project=project, others=others, kinds=village.choices(view.ProjectView(project, "", view.flat(view.checks_of(conn, project, int(time.time()))))), colours=COLOURS, defs=Markup(scene.DEFS), **more)
 
     @app.post("/projects/{slug}/edit")
     async def save_project(request: Request, conn: Db, user: User, slug: str):
@@ -333,6 +347,7 @@ def create_app(config: Config) -> FastAPI:
         try:
             values = {f.name: projects.short(f.clean(form.get(f.name, "").strip()), f.name) for f in projects.FIELDS}
             values["alerts"] = projects.clean_alerts(form.get("alerts", ""))
+            values["building"], values["colour"] = projects.clean_look(form.get("building", ""), form.get("colour", ""))
             values["depends_on"] = projects.clean_needs(chosen, slug)
             if other := projects.would_circle(conn, slug, chosen):
                 raise BadSetting("depends_on", "setting.circle", name=the_project(conn, other)["name"])

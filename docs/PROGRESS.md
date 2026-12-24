@@ -7,7 +7,7 @@
 | 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Approved |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Approved |
 | 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks, disk prediction | Approved |
-| 5 | The settlement, wording, wall mode | In progress |
+| 5 | The settlement, wording, wall mode | Built, waiting for review |
 | 6 | Uptime, weekly report, friends' page | Not started |
 | 7 | Guided setup, read-only API, Tailscale and proxy guides, final docs | Not started |
 
@@ -43,6 +43,11 @@
   certificate, failing disks and backups, every mix of router, internet and DNS trouble, and power cuts next to normal restarts.
 - **The Docker helper** against real Docker once, and under systemd with a stand-in for the `docker` command.
 - **Upgrade from milestone 3:** the same account, login, projects, history and files afterwards.
+- **The village:** 0 to 100 projects in every screen shape, places that stay when projects come and go, hostile names, and every status
+  without colour or motion. In a browser: phone, tablet, desktop and wall, light and dark, keyboard, and a lost connection.
+- **Smoothness** with 30 projects on an emulated phone with its processor slowed down four times: 60 pictures per second. `UNVERIFIED` on
+  a real phone or tablet.
+- **Upgrade from milestone 4:** the same account, login, projects, history and files afterwards.
 - **On clean Debian 12 and 13 with systemd** (GitHub's machines), with releases signed by a throwaway key: install, install
   again, four hard kills, **Update now** through the page, a version that deletes data and doesn't start, a changed, an unsigned,
   a wrongly signed and a renamed old release, a planted link in the app's folder, a power cut in the middle of an
@@ -69,6 +74,9 @@ With milestone 3: 81 MB with 3 projects and 97 MB with 30 (highest: 98), and 0.2
 With milestone 4, watching a Proxmox host, this server and the internet as well: 88 MB with 3 projects and 3 virtual machines, and
 102 MB with 30 of each (highest: 102). That takes 0.3% and 0.6% of one core.
 
+With milestone 5, measured the same way: 87 MB with 3 and 104 MB with 30 (highest: 104), and 0.3% and 0.6% of one core. The home page is
+about 160 KB with 30 projects, and an update every 10 seconds about 13 KB.
+
 ## Known limits
 
 - `UNVERIFIED` on real machines: everything about Proxmox, UPSes and `node_exporter`. The steps to try it are at the end of
@@ -89,7 +97,7 @@ With milestone 4, watching a Proxmox host, this server and the internet as well:
 
 1. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
    ([signing-key.md](signing-key.md)).
-2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.5.0.
+2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.6.0.
 3. On the VM: a real test message, and a real alarm test of the outside watcher.
 4. On the VM: the four tests at the end of [homelab.md](homelab.md). The Proxmox version is still unknown.
-5. Milestone 5: the Valley landscape, wording and wall mode.
+5. Milestone 6, after the review of milestone 5.

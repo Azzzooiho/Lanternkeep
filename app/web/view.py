@@ -51,7 +51,9 @@ class ProjectView:
 
     @property
     def look(self) -> tuple[str, str]:
-        return next(((c.report["building"], c.report["colour"]) for c in self.checks if c.report), ("", ""))
+        """The building and colour that were chosen: by the owner, or else by the project itself."""
+        said = next(((c.report["building"], c.report["colour"]) for c in self.checks if c.report), ("", ""))
+        return self.row["building"] or said[0], self.row["colour"] or said[1]
 
 
 def checks_of(conn: sqlite3.Connection, project: sqlite3.Row, now: int) -> list[CheckView]:

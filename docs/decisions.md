@@ -92,3 +92,11 @@ Newest last. Each one says what was chosen and why.
 53. **Speed tests are never added by themselves**, and the page shows the monthly data use first.
 54. **Links between projects are only suggested.** A guess that is wrong would hide the real cause, so the owner confirms.
 55. **Proxmox 8 gets advice, not a warning**, though it no longer gets updates. A warning that stays for months teaches people to ignore the page.
+56. **Every project has a fixed place, and the view zooms out.** Rearranging would make the owner search again after each new project.
+    An archived project gives its place up, and the next newcomer takes it.
+57. **The server draws the village** as SVG and only sends it again when it changed. The browser needs no drawing code, and day and night
+    are in the same picture.
+58. **The drawing is hidden from screen readers and the Tab key,** because the list beside it has the same links and more words.
+59. **The owner's choice of a building comes first, then the project's, then an automatic one** in which neighbours always differ.
+60. **Two fonts are part of the app** (Figtree and Fraunces, under the Open Font License), so no page asks the internet for anything.
+61. **Wall mode uses the normal login.** A link that works without one would show the names of all projects to anyone at home.

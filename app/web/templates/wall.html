@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block title %}{{ t('wall.title') }}{% endblock %}{% set shape = "wall" %}{% block top %}{% endblock %}
+{% block body %}<div id="live" hx-get="/wall/live" hx-include="#scene-seen" hx-trigger="tick from:body" hx-swap="innerHTML">{% include "_wall.html" %}</div>
+{% include "_scene.html" %}<p id="wall-hint">{{ t('wall.hint') }}</p>{% endblock %}

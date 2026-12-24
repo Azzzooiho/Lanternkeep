@@ -4,7 +4,7 @@ One page that answers: is everything in my homelab okay, and if not, what do I d
 
 It watches and explains. It never restarts, updates or changes anything it watches.
 
-**Status:** milestone 4 of 7. It watches projects that describe themselves, web pages, scheduled jobs, Proxmox, machines, the internet connection and power cuts, and sends alerts through Discord and ntfy. The part about the homelab was only tested against stand-ins so far: see [Watching your homelab](docs/homelab.md). See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** milestone 5 of 7. It watches projects that describe themselves, web pages, scheduled jobs, Proxmox, machines, the internet connection and power cuts, and sends alerts through Discord and ntfy. The part about the homelab was only tested against stand-ins so far: see [Watching your homelab](docs/homelab.md). See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Install
 

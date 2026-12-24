@@ -1,5 +1,4 @@
 {% import "_macros.html" as m %}
-<h1 class="headline">{{ m.mark(headline[0], False) }}<span>{{ t(headline[1], **headline[2]) }}</span></h1>
 {% for h in hints %}<p class="note{% if h.bad %} bad{% endif %}">{{ t(h.key, name=h.name) }} <a href="{{ h.url }}">{{ t(h.link) }}</a></p>{% endfor %}
 {% if not projects %}<p>{{ t('home.empty_body') }}</p>{% else %}
 <p class="sort">{{ t('sort.by') }}{% for s in sorts %} <a href="/?sort={{ s }}"{% if s == sort %} aria-current="true"{% endif %}>{{ t('sort.' ~ s) }}</a>{% endfor %}</p>
@@ -10,7 +9,7 @@
 {% if p.status == 'paused' %}<p>{{ t('project.paused') }}</p>
 {% elif not c %}<p>{{ t('project.no_checks') }}</p>
 {% elif p.status == 'ok' %}<p>{{ t('project.all_good', n=p.checks|length) }}</p>
-{% else %}<p>{{ c.label }}: {{ say(c.state.message, c.state.args) }}</p>{% if c.affects and p.status in ('down', 'degraded') %}<p>{{ c.affects }}</p>{% endif %}{% endif %}</div>
-<div class="hint">{% if c and p.status != 'paused' %}{% if p.status == 'ok' %}{{ t('check.checked', when=ago(c.state.last_run)) }}{% else %}{{ t('check.last_good', when=ago(c.state.last_good)) }}{% endif %}{% endif %}</div>
+{% else %}<p>{{ story(p)|join(' ') }}</p>{% if advice(p) %}<p class="hint">{{ t('check.try') }}: {{ advice(p) }}</p>{% endif %}{% endif %}</div>
+<div class="hint">{% if c and p.status != 'paused' %}{{ t('check.checked', when=ago(c.state.last_run)) }}{% endif %}</div>
 </li>{% endfor %}</ul>{% endif %}
 {% for name in misnamed %}<p class="note bad">{{ t('file.misnamed', name=name) }}</p>{% endfor %}

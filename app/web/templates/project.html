@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% import "_macros.html" as m %}
 {% block title %}{{ project.name }}{% endblock %}
 {% block body %}
-<div class="head"><h1>{{ project.name }}</h1><p class="acts">{% if link_out %}<a class="button" href="{{ link_out }}" rel="noreferrer">{{ t('project.open', name=project.name) }}</a>{% endif %}
+<div class="head"><h1 class="named">{{ building }}<span>{{ project.name }}</span></h1><p class="acts">{% if link_out %}<a class="button" href="{{ link_out }}" rel="noreferrer">{{ t('project.open', name=project.name) }}</a>{% endif %}
 <a class="button quiet" href="/projects/{{ project.slug }}/edit">{{ t('project.edit') }}</a></p></div>
 {% if project.description %}<p>{{ project.description }}</p>{% endif %}
 {% if problem %}<div class="note bad" role="alert"><p><strong>{{ t('file.has_problem') }}</strong> {{ problem }}</p><p>{{ t('file.old_version' if checks else 'file.no_version', name=file_name) }}</p></div>{% endif %}
