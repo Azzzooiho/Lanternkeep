@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck -x -P SCRIPTDIR scripts/*.sh
+      - run: shellcheck -x -P SCRIPTDIR scripts/*.sh tests/install/*.sh
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"

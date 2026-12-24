@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the other scripts. APP is the only place the scripts keep the product name.
 APP=lanternkeep
 HOME_DIR=/opt/$APP          # program files, owned by root

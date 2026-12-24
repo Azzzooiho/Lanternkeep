@@ -46,7 +46,7 @@ test "$(readlink /opt/lanternkeep/current)" = "$before"
 step "backup and restore"
 lanternkeep-backup
 rm "$DATA"/projects/*.toml
-lanternkeep-restore "$(ls -1t "$DATA"/backups/*manual* | head -1)"
+lanternkeep-restore "$DATA"/backups/*manual*
 test "$(ls "$DATA/projects")" = itself.toml
 echo junk > /tmp/junk.tar.gz
 if lanternkeep-restore /tmp/junk.tar.gz; then echo "a junk backup was accepted"; exit 1; fi
