@@ -4,8 +4,11 @@ A little village in which every app you host yourself is a building. Click it an
 
 - Lit windows and a green dot mean the app answers. A dark house and a red dot mean it doesn't.
 - Add, change, move or remove apps in the browser.
+- A campfire burns in front of the village. The more apps are awake, the bigger it gets.
+- Day and night, with a button at the top. Until you press it, it follows your device.
+- Soft sounds, if you want them: the fire, some wind, crickets and an owl at night, birds by day. They are off until you turn them on.
 - One password. Works only from your home network or through Tailscale.
-- Two small Python files without extra libraries.
+- Two small Python files without extra libraries. Every sound is made by your browser, so nothing is recorded or fetched from elsewhere.
 
 ## Install or update
 
@@ -50,5 +53,7 @@ Your list of apps stays in `/var/lib/lanternkeep/hub.json`. That one file is als
 ```bash
 python3 hub.py setup-code && python3 hub.py
 ```
+
+The campfire and its crackle come from Hearthkeep, which has the same licence.
 
 Tests: `python3 -m pytest -q`. The earlier, much larger version is in the history, as release v0.6.0.

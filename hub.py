@@ -24,7 +24,7 @@ NAME = "Lanternkeep"
 PORT = int(os.environ.get("HUB_PORT", "5268"))
 DATA = Path(os.environ.get("HUB_DATA", "data"))
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"hub.css": "text/css", "hub.js": "text/javascript", "icon.svg": "image/svg+xml", "figtree.woff2": "font/woff2"}
+FILES = {"hub.css": "text/css", "hub.js": "text/javascript", "cosy.js": "text/javascript", "theme.js": "text/javascript", "icon.svg": "image/svg+xml", "young-serif.woff2": "font/woff2"}
 STAY = 180 * 86400  # how long you stay signed in
 MOST_APPS = 200
 HOME_NETWORKS = [ipaddress.ip_network(n) for n in (
@@ -199,7 +199,7 @@ e = html.escape
 def page(title: str, body: str, kind: str = "") -> str:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{e(title)}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/hub.css"><script src="/static/hub.js" defer></script></head><body class="{kind}">{body}</body></html>"""
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/hub.css"><script src="/static/hub.js" defer></script><script src="/static/cosy.js" defer></script></head><body class="{kind}">{body}</body></html>"""
 
 
 def note(text: str) -> str:
@@ -229,17 +229,24 @@ def tile(app: dict, number: int, count: int, edit: bool) -> str:
     return f'<li><div class="tile">{face}<span class="tools">{move}<a class="plain" href="/app?id={e(app["id"])}">Change<span class="hide"> {e(app["name"])}</span></a></span></div></li>'
 
 
+ATMOSPHERE = """<input type="range" id="volume" min="0" max="1" step="0.05" aria-label="Volume" hidden>
+<button type="button" class="plain icon" id="sound" aria-pressed="false" aria-label="Turn the sounds on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="no" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+<button type="button" class="plain icon" id="theme" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></g></svg></button>"""
+
+
 def home(data: dict, edit: bool) -> str:
     apps = data["apps"]
     tiles = "".join(tile(a, i, len(apps), edit) for i, a in enumerate(apps))
     more = "" if edit or not apps else '<a class="plain" href="/?edit=1">Edit</a>'
     done = '<a class="button" href="/">Done</a>' if edit else ""
     drawn, mark = picture(apps)
-    scene = "" if edit else f'<div id="village" data-mark="{mark}">{drawn}</div>'
+    scene = "" if edit else (f'<section class="scene"><div class="picture"><div id="village" data-mark="{mark}">{drawn}</div><canvas id="fire" width="132" height="120" aria-hidden="true"></canvas></div>'
+                             '<div class="words"><h2 id="hello">Welcome home</h2><p id="news" role="status">The fire is burning.</p></div></section>')
+    atmosphere = "" if edit else ATMOSPHERE
     empty = "" if apps else '<p class="empty">Add your first app. After that, one click opens it.</p>'
-    return page(NAME, f"""<header><h1><img src="/static/icon.svg" alt="" width="34" height="34">{NAME}</h1><nav>{more}{done}
-<form method="post" action="/logout"><button class="plain">Sign out</button></form></nav></header>
-<main>{village.DEFS}{scene}{empty}<ul class="apps">{tiles}<li><a class="tile add" href="/app"><span class="plot" aria-hidden="true">+</span><span class="name">Add an app</span></a></li></ul></main>""")
+    return page(NAME, f"""<header><h1><img src="/static/icon.svg" alt="" width="34" height="34">{NAME}</h1><nav>{atmosphere}{more}{done}</nav></header>
+<main>{village.DEFS}{scene}{empty}<ul class="apps">{tiles}<li><a class="tile add" href="/app"><span class="plot" aria-hidden="true">+</span><span class="name">Add an app</span></a></li></ul></main>
+<footer><form method="post" action="/logout"><button class="plain">Sign out</button></form></footer>""")
 
 
 def app_form(app: dict, problem: str = "") -> str:

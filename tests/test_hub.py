@@ -298,3 +298,18 @@ def test_an_app_keeps_its_building_when_it_moves(me):
     me.post("/remove", id=apps()[2]["id"])
     me.post("/app", name="d", url="http://d.lan")
     assert [(a["name"], a["look"]) for a in apps()] == [("b", 1), ("a", 0), ("d", 2)]
+
+
+@pytest.mark.parametrize("n", [0, 1, 7, 30])
+def test_the_fire_lies_inside_the_picture_and_below_the_houses(n):
+    houses = tuple(village.House(i, f"App {i}", "http://x.lan/", "", "up", i) for i in range(n))
+    for shape in ("phone", "desk"):
+        left, top, width, height, strength = map(float, re.search(r'data-fire="([^"]+)"', village.draw(houses, shape))[1].split())
+        assert left > 0 and top > 50 and left + width < 100 and top + height < 100 and 0 < strength <= 1
+
+
+def test_the_fire_is_bigger_when_more_apps_are_awake():
+    def strength(*states):
+        houses = tuple(village.House(i, "App", "http://x.lan/", "", s, i) for i, s in enumerate(states))
+        return float(re.search(r'data-fire="([^"]+)"', village.draw(houses, "desk"))[1].split()[-1])
+    assert strength("up", "up") > strength("up", "off") > strength("off", "off") > 0
