@@ -72,7 +72,8 @@ With milestone 4, watching a Proxmox host, this server and the internet as well:
 
 - `UNVERIFIED` on real machines: everything about Proxmox, UPSes and `node_exporter`. The steps to try it are at the end of
   [homelab.md](homelab.md).
-- `UNVERIFIED`: the speed test against its real server, speed.cloudflare.com.
+- `UNVERIFIED`: the speed test inside the app against its real server. That server did send the full 25 MB file when asked by hand,
+  but the app itself can't reach the internet directly in the work environment.
 - Without a UPS, a power cut and a crash of the host look the same. The page says so.
 - Temperature needs `node_exporter` on the Proxmox host, which is the owner's decision.
 - A separate disk for `/home`, and backup folders below `/home` or `/root`, can't be seen.

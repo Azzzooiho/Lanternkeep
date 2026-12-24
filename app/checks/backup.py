@@ -20,7 +20,10 @@ def newest(folder: str, pattern: str) -> tuple[int, int] | None:
         if looked > MOST:
             break
         if fnmatch.fnmatch(one.name, pattern):
-            info = one.stat()
+            try:
+                info = one.stat()
+            except FileNotFoundError:  # just deleted, or a link to something that is gone
+                continue
             if (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)) and (best is None or info.st_mtime > best[0]):
                 best = (int(info.st_mtime), info.st_size if stat.S_ISREG(info.st_mode) else -1)
     return best

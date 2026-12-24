@@ -496,3 +496,10 @@ def test_the_docker_helper_only_writes_what_is_needed():
     assert script.stat().st_mode & stat.S_IXUSR
     words = script.read_text()
     assert ".Config.Env" not in words and "$1" not in words
+
+
+def test_a_dead_link_in_a_backup_folder_is_skipped(tmp_path):
+    (tmp_path / "latest").symlink_to(tmp_path / "gone")
+    assert run("backup", {"folder": str(tmp_path)}).message == "backup.none"
+    (tmp_path / "today.tar").write_bytes(b"x" * 2000)
+    assert run("backup", {"folder": str(tmp_path)}).message == "backup.ok"
