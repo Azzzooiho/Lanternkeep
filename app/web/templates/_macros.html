@@ -13,3 +13,6 @@
 {%- else %}<circle class="o d" cx="10" cy="10" r="8.5"/><path d="M7.7 7.8a2.4 2.4 0 1 1 3.4 2.3c-.8.4-1.1.8-1.1 1.6M10 14.5v.2"/>{% endif -%}
 </svg><span{% if not word %} class="hidden"{% endif %}>{{ t('status.' ~ status) }}</span></span>{% endmacro %}
 {% macro other(text) %}{% if text %}<details class="card" open><summary>{{ t('file.now') }}</summary><pre>{{ text }}</pre></details>{% endif %}{% endmacro %}
+
+{% macro number(label, value, unit, high) %}<div class="number"><span class="hint">{{ label }}</span><strong>{{ amount(value) }}{% if high %} <span class="hint">{{ t('number.of', high=amount(high)) }}</span>{% endif %}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</strong>
+{% if high %}<progress max="{{ high }}" value="{{ [[value, 0]|max, high]|min }}" aria-hidden="true"></progress>{% endif %}</div>{% endmacro %}

@@ -6,4 +6,5 @@
 {{ m.field('description', t('set.description'), value=form.description, wrong=wrong) }}
 {{ m.field('link', t('set.link'), value=form.link, hint=t('set.link.hint'), wrong=wrong) }}
 {{ m.field('group', t('set.group'), value=form.group, hint=t('set.group.hint'), wrong=wrong) }}
+{% if others %}<fieldset{% if wrong == 'depends_on' %} aria-invalid="true"{% endif %}><legend>{{ t('set.needs') }}</legend><p class="hint">{{ t('set.needs.hint') }}</p>{% for o in others %}<label class="tick"><input type="checkbox" name="needs" value="{{ o.slug }}"{% if o.slug in chosen %} checked{% endif %}> {{ o.name }}</label>{% endfor %}</fieldset>{% endif %}
 <div class="acts"><button>{{ t('form.save') }}</button><a class="button quiet" href="/projects/{{ project.slug }}">{{ t('form.cancel') }}</a></div></form>{% endblock %}

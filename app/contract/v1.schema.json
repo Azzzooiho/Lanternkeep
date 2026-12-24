@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Homelab status page, version 1",
+  "description": "What a project says about itself at /.well-known/homelab-status.json. Always answer with HTTP 200, also when the status is down. Never include secrets or personal data. At most 64 KB. Unknown fields are ignored.",
+  "type": "object",
+  "required": ["contract", "id", "name", "status"],
+  "properties": {
+    "contract": { "const": 1, "description": "The version of this contract." },
+    "id": { "$ref": "#/$defs/id", "description": "A short name that never changes." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "description": { "type": "string", "maxLength": 300 },
+    "version": { "type": "string", "maxLength": 40, "description": "The project's own version." },
+    "status": { "$ref": "#/$defs/status", "description": "The project as a whole. Can't hide a check that is degraded or down." },
+    "summary": { "type": "string", "maxLength": 300, "description": "One sentence for a person." },
+    "generated_at": { "$ref": "#/$defs/time", "description": "When this reply was made. Reveals a frozen or cached reply." },
+    "links": {
+      "type": "array", "maxItems": 10,
+      "items": {
+        "type": "object", "required": ["label", "url"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "url": { "type": "string", "maxLength": 500, "pattern": "^https?://" }
+        }
+      }
+    },
+    "checks": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "required": ["id", "label", "status"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "status": { "$ref": "#/$defs/status" },
+          "message": { "type": "string", "maxLength": 300, "description": "What happened." },
+          "affects": { "type": "string", "maxLength": 300, "description": "What doesn't work because of it." },
+          "try": { "type": "string", "maxLength": 300, "description": "What the owner can do next." },
+          "checked_at": { "$ref": "#/$defs/time" },
+          "valid_for": { "type": "number", "minimum": 1, "description": "Seconds after checked_at. An older result counts as unknown." },
+          "level": { "enum": ["urgent", "minor"], "description": "A suggestion. The owner's choice wins." }
+        }
+      }
+    },
+    "metrics": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "required": ["id", "label", "value"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "value": { "type": "number" },
+          "unit": { "type": "string", "maxLength": 20 },
+          "max": { "type": "number", "minimum": 0, "description": "Shows the value as a bar, such as 40 of 100 GB." }
+        }
+      }
+    },
+    "look": {
+      "type": "object",
+      "properties": {
+        "building": { "type": "string", "pattern": "^[a-z][a-z-]{0,29}$", "description": "An unknown style falls back to an automatic one." },
+        "colour": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "status": { "enum": ["ok", "degraded", "down", "unknown"] },
+    "time": { "type": "string", "format": "date-time", "description": "With a time zone, such as 2026-12-24T16:00:00Z." }
+  }
+}

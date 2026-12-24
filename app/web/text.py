@@ -69,7 +69,16 @@ def say(key: str, args: dict | None = None) -> str:
     args = dict(args or {})
     if "at" in args:
         args["when"] = ago(args["at"])
+    if "problem" in args:
+        args["problem"] = t(args["problem"], **args.pop("args", {}))
     return t(key, **args)
+
+
+def amount(value: float) -> str:
+    """A number that is easy to read: 1,234 or 0.52."""
+    if abs(value) >= 1e15:
+        return f"{value:.3g}"
+    return f"{value:,.0f}" if value == int(value) else f"{value:,.1f}" if abs(value) >= 100 else f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def every(value) -> str:

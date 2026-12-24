@@ -10,19 +10,21 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import activity, backup, projects, updates
+from app import activity, backup, contract, projects, tokens, updates
 from app import db as database
 from app.checks import types
 from app.checks.base import STATUSES, BadSetting, Setting
+from app.engine import reports
 from app.config import PRODUCT_NAME, VERSION, Config
 from app.engine.checker import Checker
 from app.vault import Vault
-from app.web import about, account, auth, text, view
+from app.web import about, account, auth, plug, text, view
 
 HERE = Path(__file__).parent
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -61,7 +63,7 @@ def create_app(config: Config) -> FastAPI:
         finally:
             conn.close()
 
-    checker = Checker(open_db, config.project_dir, chores=chores)
+    checker = Checker(open_db, config.project_dir, chores=chores, vault=vault)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -76,7 +78,7 @@ def create_app(config: Config) -> FastAPI:
         telemetry={"auto_configure": False, "tracing": False, "metrics": False, "logs": False, "operation_spans": False})
     app.state.checker, app.state.open_db = checker, open_db
     templates = Jinja2Templates(directory=str(HERE / "templates"))
-    templates.env.globals.update(t=text.t, has=text.has, say=text.say, ago=text.ago, outline=text.outline, exact=text.exact, every=text.every,
+    templates.env.globals.update(t=text.t, has=text.has, say=text.say, ago=text.ago, outline=text.outline, exact=text.exact, every=text.every, amount=text.amount,
                                  app_name=PRODUCT_NAME, version=VERSION)
 
     # --- security -----------------------------------------------------------------------------
@@ -233,7 +235,11 @@ def create_app(config: Config) -> FastAPI:
         return page(request, "check_form.html", status, user=user, here="home", types=list(types().values()), **{**more, "kind": kind})
 
     @app.get("/projects/new")
-    def new_project(request: Request, user: User, type: str = "web"):
+    def new_project(request: Request, user: User, type: str = ""):
+        if type not in types():
+            return page(request, "add.html", user=user, here="home")
+        if type == "contract":
+            return page(request, "smart.html", user=user, here="home", form={})
         return check_form(request, user, kind=type, new=True, form={}, action="/projects/new")
 
     @app.post("/projects/new")
@@ -261,6 +267,8 @@ def create_app(config: Config) -> FastAPI:
         return page(request, more.pop("template", "project.html"), status, user=user, here="home", project=project, checks=checks,
                     state=view.project_status(project, checks), problem=text.problem_with(json.loads(project["problem"])) if project["problem"] else "",
                     changes=view.recent_changes(conn, project["id"]), now=now, types=list(types().values()),
+                    needs=view.needs_of(conn, project, now), news=view.came_and_went(conn, project["id"], now),
+                    link_out=view.ProjectView(project, "", checks).link, versions=plug.versions(conn, slug) if not more.get("live") else [],
                     file_name=f"{slug}.toml", file_gone=not project["file_hash"], **more)
 
     @app.get("/projects/{slug}")
@@ -269,12 +277,13 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/projects/{slug}/live")
     def project_live(request: Request, conn: Db, user: User, slug: str):
-        return project_page(request, conn, user, slug, template="_checks.html")
+        return project_page(request, conn, user, slug, template="_checks.html", live=True)
 
     def change_file(request, conn, user, slug: str, seen: str, change, key: str | None = None):
         """Change a project file, or explain why not. Returns a page to show, or None if it went well."""
         try:
-            projects.edit(config.project_dir, slug, seen, change)
+            before = projects.edit(config.project_dir, slug, seen, change)
+            plug.remember(conn, slug, user["name"], before)
         except projects.FileProblem as exc:
             projects.sync(conn, config.project_dir, int(time.time()))
             return page(request, "message.html", 409, user=user, title=text.t("file.broken"),
@@ -296,24 +305,35 @@ def create_app(config: Config) -> FastAPI:
     def edit_project(request: Request, conn: Db, user: User, slug: str):
         project = the_project(conn, slug)
         form = {"name": project["name"], "description": project["description"], "link": project["link"], "group": project["grp"]}
-        return page(request, "project_form.html", user=user, here="home", project=project, form=form, seen=project["file_hash"])
+        chosen = [r[0] for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ?", (project["id"],))]
+        return project_form(request, conn, user, project, form=form, chosen=chosen, seen=project["file_hash"])
+
+    def project_form(request, conn, user, project, status: int = 200, **more):
+        others = conn.execute("SELECT slug, name FROM projects WHERE state != 'archived' AND slug != ? ORDER BY name COLLATE NOCASE",
+                              (project["slug"],)).fetchall()
+        return page(request, "project_form.html", status, user=user, here="home", project=project, others=others, **more)
 
     @app.post("/projects/{slug}/edit")
     async def save_project(request: Request, conn: Db, user: User, slug: str):
         project = the_project(conn, slug)
-        form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+        sent = await request.form()
+        form, chosen = {k: v for k, v in sent.items() if isinstance(v, str)}, [n for n in sent.getlist("needs") if isinstance(n, str)]
+        shown = {r[0] for r in conn.execute("SELECT slug FROM projects WHERE state != 'archived'")}
+        # A name in the file that this form couldn't show must not disappear by saving the form.
+        chosen += [r[0] for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ?", (project["id"],)) if r[0] not in shown]
         try:
             values = {f.name: projects.short(f.clean(form.get(f.name, "").strip()), f.name) for f in projects.FIELDS}
+            values["depends_on"] = projects.clean_needs(chosen, slug)
+            if other := projects.would_circle(conn, slug, chosen):
+                raise BadSetting("depends_on", "setting.circle", name=the_project(conn, other)["name"])
         except BadSetting as exc:
             problem, field = say_problem(exc)
-            return page(request, "project_form.html", 400, user=user, here="home", project=project, form=form, seen=form.get("seen", ""),
-                        problem=problem, wrong=field)
+            return project_form(request, conn, user, project, 400, form=form, chosen=chosen, seen=form.get("seen", ""), problem=problem, wrong=field)
         try:
             failed = change_file(request, conn, user, slug, form.get("seen", ""), projects.set_values(values))
         except projects.Changed:
             seen, now_in_file = current_file(slug)
-            return page(request, "project_form.html", 409, user=user, here="home", project=project, form=form, seen=seen,
-                        problem=text.t("file.changed"), other=now_in_file)
+            return project_form(request, conn, user, project, 409, form=form, chosen=chosen, seen=seen, problem=text.t("file.changed"), other=now_in_file)
         if not failed:
             activity.note(conn, user["name"], "project_edit", address_of(request), name=values["name"])
         return failed or RedirectResponse(f"/projects/{slug}", 303)
@@ -349,6 +369,7 @@ def create_app(config: Config) -> FastAPI:
         form = {"label": check["label"], "affects": check["affects"], "every": projects.duration(check["every"])}
         form.update({k: ("on" if v is True else "" if v is False else str(v)) for k, v in json.loads(check["config"]).items()})
         return check_form(request, user, kind=check["type"], project=project, check=check, form=form, seen=project["file_hash"],
+                          has_token=conn.execute("SELECT 1 FROM tokens WHERE check_id = ?", (check["id"],)).fetchone() is not None,
                           action=f"/projects/{slug}/checks/{key}")
 
     async def save_check(request, conn, user, slug: str, key: str | None):
@@ -359,9 +380,13 @@ def create_app(config: Config) -> FastAPI:
             form["type"] = old["type"]
         # Never reuse the id of a removed check: its history belongs to something else.
         taken = set() if old else {r[0] for r in conn.execute("SELECT key FROM checks WHERE project_id = ?", (project["id"],))}
+        token = form.pop("token", "")
         again = {"kind": form.get("type"), "project": project, "check": old, "form": form, "action": request.url.path}
         try:
             check = read_check(form, taken, key)
+            token = tokens.clean(token)
+            if token is None:
+                raise BadSetting("token", "setting.token")
         except BadSetting as exc:
             problem, field = say_problem(exc)
             return check_form(request, user, 400, seen=form.get("seen", ""), problem=problem, wrong=field, **again)
@@ -370,9 +395,19 @@ def create_app(config: Config) -> FastAPI:
         except projects.Changed:
             seen, now_in_file = current_file(slug)
             return check_form(request, user, 409, seen=seen, problem=text.t("file.changed"), other=now_in_file, **again)
+        if not failed and types()[check.type].takes_token:
+            keep_token(conn, project["id"], check, token, form.get("no_token") == "on")
         if not failed:
             activity.note(conn, user["name"], "check_edit" if old else "check_add", address_of(request), name=project["name"], check=check.label)
         return failed or RedirectResponse(f"/projects/{slug}", 303)
+
+    def keep_token(conn, project_id: int, check: projects.CheckDef, token: str, forget: bool = False) -> None:
+        check_id = conn.execute("SELECT id FROM checks WHERE project_id = ? AND key = ?", (project_id, check.key)).fetchone()[0]
+        if token:
+            tokens.put(conn, vault, check_id, types()[check.type].target(check.config), token)
+        elif forget:
+            tokens.drop(conn, check_id)
+        checker.look_again([check_id])
 
     @app.post("/projects/{slug}/checks/new")
     async def add_check(request: Request, conn: Db, user: User, slug: str):
@@ -424,18 +459,41 @@ def create_app(config: Config) -> FastAPI:
         return project_page(request, conn, user, slug, link=f"{request.url.scheme}://{request.url.netloc}/push/{token}", link_for=check["label"])
 
     @app.api_route("/push/{token}", methods=["GET", "POST"])
-    def push(conn: Db, token: str, status: str = "ok"):
-        if status not in STATUSES or status == "unknown":
-            return PlainTextResponse("status must be ok, degraded or down\n", 422)
-        with database.transaction(conn):
-            link = conn.execute(
-                "SELECT l.check_id FROM push_links l JOIN checks c ON c.id = l.check_id WHERE l.token_hash = ? AND c.gone_at IS NULL",
-                (auth.digest(token),)).fetchone()
-            if link:
-                conn.execute("UPDATE push_links SET last_at = ?, last_status = ? WHERE check_id = ?", (int(time.time()), status, link[0]))
-        if not link:
-            return PlainTextResponse("this link is not in use\n", 404)
-        checker.look_again([link[0]])
+    async def push(request: Request, token: str, status: str = "ok"):
+        body = b""
+        async for piece in request.stream():
+            body += piece
+            if len(body) > contract.MOST_BYTES:
+                return PlainTextResponse("that is too much, 64 KB at most\n", 413)
+        return await run_in_threadpool(take_push, token, status, body)
+
+    def take_push(token: str, status: str, body: bytes) -> PlainTextResponse:
+        conn, now = open_db(), int(time.time())
+        try:
+            link = conn.execute("SELECT c.* FROM push_links l JOIN checks c ON c.id = l.check_id WHERE l.token_hash = ? AND c.gone_at IS NULL",
+                                (auth.digest(token),)).fetchone()
+            if not link:
+                return PlainTextResponse("this link is not in use\n", 404)
+            report = None
+            if body.lstrip()[:1] == b"{":  # some tools always send a body, so anything else is ignored
+                try:
+                    report = contract.read(body)
+                except contract.Invalid as exc:
+                    words = [text.t(f"contract.bad.{p.key}", **p.as_args()) for p in exc.problems]
+                    return PlainTextResponse("\n".join(["this is not a valid status page:", *words, ""]), 422)
+                status = report.status
+            if status not in STATUSES or status == "unknown" and not report:
+                return PlainTextResponse("status must be ok, degraded or down\n", 422)
+            with database.transaction(conn):
+                conn.execute("UPDATE push_links SET last_at = ?, last_status = ? WHERE check_id = ?", (now, status, link["id"]))
+                if conn.execute("SELECT state FROM projects WHERE id = ?", (link["project_id"],)).fetchone()[0] == "active":
+                    if report:
+                        reports.take(conn, link, report, now, confirm=False)
+                    else:
+                        reports.silence(conn, link, now, confirm=False)  # this call says nothing about the parts
+        finally:
+            conn.close()
+        checker.look_again([link["id"]])
         return PlainTextResponse("thanks\n")
 
     # --- settings -----------------------------------------------------------------------------
@@ -461,8 +519,10 @@ def create_app(config: Config) -> FastAPI:
             reply.delete_cookie(LOOK)
         return reply
 
-    common = SimpleNamespace(config=config, vault=vault, page=page, Db=Db, User=User, address=address_of, settings_page=settings_page)
+    common = SimpleNamespace(config=config, vault=vault, page=page, Db=Db, User=User, address=address_of, settings_page=settings_page,
+                             the_project=the_project, apply_files=apply_files, keep_token=keep_token, say_problem=say_problem, checker=checker)
     account.routes(app, common)
     about.routes(app, common)
+    plug.routes(app, common)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     return app

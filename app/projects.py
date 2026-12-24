@@ -62,6 +62,7 @@ class ProjectDef:
     group: str
     state: str
     checks: list[CheckDef] = field(default_factory=list)
+    needs: list[str] = field(default_factory=list)
 
 
 def digest(raw: bytes) -> str:
@@ -121,6 +122,14 @@ def clean_check(given: dict, taken: set[str] = frozenset()) -> CheckDef:
     return CheckDef(key, kind, label, affects, length, check.clean(given))
 
 
+def clean_needs(given, slug: str) -> list[str]:
+    if not isinstance(given, list) or len(given) > MOST_CHECKS or not all(isinstance(n, str) and SLUG.fullmatch(n) for n in given):
+        raise BadSetting("depends_on", "setting.needs")
+    if slug in given:
+        raise BadSetting("depends_on", "setting.needs_itself")
+    return list(dict.fromkeys(given))
+
+
 def parse(slug: str, raw: bytes) -> ProjectDef:
     if len(raw) > MOST_BYTES:
         raise FileProblem("file.too_big")
@@ -144,6 +153,7 @@ def parse(slug: str, raw: bytes) -> ProjectDef:
         state = data.pop("state", "active")
         if state not in STATES:
             raise BadSetting("state", "setting.state")
+        needs = clean_needs(data.pop("depends_on", []), slug)
         for name in data:
             raise BadSetting(name, "setting.unknown", name=name)
     except BadSetting as exc:
@@ -154,7 +164,7 @@ def parse(slug: str, raw: bytes) -> ProjectDef:
             found.append(clean_check(given, {c.key for c in found}))
         except BadSetting as exc:
             raise explain(exc, block) from None
-    return ProjectDef(slug, state=state, checks=found, **values)
+    return ProjectDef(slug, state=state, checks=found, needs=needs, **values)
 
 
 # --- files to database ------------------------------------------------------------------------------
@@ -216,11 +226,14 @@ def _stop_checks(conn: sqlite3.Connection, project_id: int, now: int) -> None:
 def _store(conn: sqlite3.Connection, wanted: ProjectDef, file_hash: str, now: int) -> None:
     old = conn.execute("SELECT state FROM projects WHERE slug = ?", (wanted.slug,)).fetchone()
     conn.execute(
-        "INSERT INTO projects (slug, name, description, link, grp, state, file_hash, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+        "INSERT INTO projects (slug, name, description, link, grp, state, file_hash, added_at, position) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM projects)) "
         "ON CONFLICT (slug) DO UPDATE SET name = excluded.name, description = excluded.description, link = excluded.link, "
         "grp = excluded.grp, state = excluded.state, file_hash = excluded.file_hash, problem = ''",
         (wanted.slug, wanted.name, wanted.description, wanted.link, wanted.group, wanted.state, file_hash, now))
     project_id = conn.execute("SELECT id FROM projects WHERE slug = ?", (wanted.slug,)).fetchone()[0]
+    conn.execute("DELETE FROM dependencies WHERE project_id = ?", (project_id,))
+    conn.executemany("INSERT INTO dependencies VALUES (?, ?)", [(project_id, n) for n in wanted.needs])
     for position, check in enumerate(wanted.checks):
         before = conn.execute("SELECT * FROM checks WHERE project_id = ? AND key = ?", (project_id, check.key)).fetchone()
         config = json.dumps(check.config, sort_keys=True)
@@ -231,9 +244,11 @@ def _store(conn: sqlite3.Connection, wanted: ProjectDef, file_hash: str, now: in
             (project_id, check.key, check.type, check.label, check.affects, check.every, config, position))
         if before and (before["type"] != check.type or before["config"] != config or before["gone_at"]):
             status.forget(conn, before["id"], now, "unknown")
+            for child in conn.execute("SELECT id FROM checks WHERE parent_id = ? AND gone_at IS NULL", (before["id"],)).fetchall():
+                status.forget(conn, child["id"], now, "unknown")
     keys = [c.key for c in wanted.checks]
     for gone in conn.execute("SELECT id, key FROM checks WHERE project_id = ? AND gone_at IS NULL", (project_id,)).fetchall():
-        if gone["key"] not in keys:
+        if gone["key"].split("/")[0] not in keys:  # what a project reported goes with the check that asked for it
             conn.execute("UPDATE checks SET gone_at = ? WHERE id = ?", (now, gone["id"]))
             status.forget(conn, gone["id"], now, "paused")
     if old and old["state"] != wanted.state:
@@ -307,8 +322,11 @@ def rebuild(conn: sqlite3.Connection, folder: Path, slug: str) -> None:
         if value:
             doc[key] = value
     blocks = tomlkit.aot()
-    for c in conn.execute("SELECT * FROM checks WHERE project_id = ? AND gone_at IS NULL ORDER BY position", (project["id"],)):
+    for c in conn.execute("SELECT * FROM checks WHERE project_id = ? AND gone_at IS NULL AND parent_id IS NULL ORDER BY position", (project["id"],)):
         blocks.append(tomlkit.item(_item(CheckDef(c["key"], c["type"], c["label"], c["affects"], c["every"], json.loads(c["config"])))))
+    needs = [r[0] for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ?", (project["id"],))]
+    if needs:
+        doc["depends_on"] = needs
     if len(blocks):
         doc["checks"] = blocks
     raw = tomlkit.dumps(doc).encode()
@@ -318,7 +336,7 @@ def rebuild(conn: sqlite3.Connection, folder: Path, slug: str) -> None:
             write(folder, slug, raw)
 
 
-def edit(folder: Path, slug: str, seen: str, change) -> None:
+def edit(folder: Path, slug: str, seen: str, change) -> bytes:
     """Change a file but keep its comments and order. `seen` is the hash of the version the change was based on."""
     with editing:
         raw = read(folder, slug)
@@ -330,6 +348,33 @@ def edit(folder: Path, slug: str, seen: str, change) -> None:
         new = tomlkit.dumps(doc).encode()
         parse(slug, new)
         write(folder, slug, new)
+        return raw
+
+
+def go_back(folder: Path, slug: str, before: bytes) -> bytes:
+    """Put an earlier version of a file back. Returns what it said until now."""
+    with editing:
+        raw = read(folder, slug)
+        parse(slug, before)
+        write(folder, slug, before)
+        return raw
+
+
+def would_circle(conn: sqlite3.Connection, slug: str, needs: list[str]) -> str:
+    """The project that already depends on this one, if `needs` would close a circle."""
+    links: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT p.slug, d.needs FROM dependencies d JOIN projects p ON p.id = d.project_id"):
+        links.setdefault(r["slug"], []).append(r["needs"])
+    for start in needs:
+        todo, seen = [start], set()
+        while todo:
+            at = todo.pop()
+            if at == slug:
+                return start
+            if at not in seen:
+                seen.add(at)
+                todo += links.get(at, [])
+    return ""
 
 
 def set_values(values: dict):

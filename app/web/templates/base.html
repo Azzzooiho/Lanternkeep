@@ -18,11 +18,13 @@
   <a class="brand" href="/">{{ app_name }}</a>
   <nav aria-label="{{ t('nav.label') }}">
     <a href="/"{% if here == 'home' %} aria-current="page"{% endif %}>{{ t('nav.home') }}</a>
+    <button id="find" class="quiet" type="button" hidden>{{ t('search.title') }}</button>
     <a href="/settings"{% if here == 'settings' %} aria-current="page"{% endif %}>{{ t('nav.settings') }}</a>
     <a href="/about"{% if here == 'about' %} aria-current="page"{% endif %}>{{ t('nav.about') }}{% if newer %} <span class="badge">{{ t('nav.newer') }}</span>{% endif %}</a>
   </nav>
 </header>
 {% endif %}
+{% if user %}<dialog id="search" aria-label="{{ t('search.title') }}"><label for="search-text">{{ t('search.title') }}</label><input id="search-text" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-found"><ul id="search-found" role="listbox" aria-label="{{ t('search.title') }}"></ul><p class="hint" id="search-none" hidden>{{ t('search.none') }}</p><p class="hint">{{ t('search.keys') }}</p></dialog>{% endif %}
 <p id="lost" class="note bad" role="status" hidden>{{ t('live.lost') }} <span></span></p>
 <main id="main" tabindex="-1">{% block body %}{% endblock %}</main>
 </body>

@@ -31,3 +31,41 @@ if (updating) {
   };
   setTimeout(look, 1500);
 }
+
+/* Quick search: the button, or Ctrl+K. */
+const box = document.getElementById('search'), find = document.getElementById('find');
+if (box && find) {
+  const input = box.querySelector('input'), list = box.querySelector('ul'), none = document.getElementById('search-none');
+  let all = [], at = 0;
+  const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const point = n => {
+    const rows = [...list.children];
+    at = Math.max(0, Math.min(n, rows.length - 1));
+    rows.forEach((r, i) => r.setAttribute('aria-selected', i === at));
+    if (rows[at]) { input.setAttribute('aria-activedescendant', rows[at].id); rows[at].scrollIntoView({ block: 'nearest' }); }
+    else input.removeAttribute('aria-activedescendant');
+  };
+  const draw = () => {
+    const words = plain(input.value).split(/\s+/).filter(Boolean);
+    const found = all.filter(x => words.every(w => plain(`${x.name} ${x.about}`).includes(w))).slice(0, 12);
+    list.replaceChildren(...found.map((x, i) => {
+      const row = document.createElement('li'), link = document.createElement('a'), about = document.createElement('span');
+      row.id = `found-${i}`; row.setAttribute('role', 'option'); link.href = x.url; link.tabIndex = -1; link.textContent = x.name; about.className = 'hint'; about.textContent = x.about;
+      link.append(' ', about); row.append(link); return row;
+    }));
+    none.hidden = found.length > 0; point(0);
+  };
+  const open = async () => {
+    if (box.open) return;
+    input.value = ''; list.replaceChildren(); none.hidden = true; box.showModal();
+    try { all = await (await fetch('/search.json', { cache: 'no-store' })).json(); draw(); } catch { all = []; }
+  };
+  find.hidden = false; find.addEventListener('click', open);
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); } });
+  input.addEventListener('input', draw);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); point(at + (e.key === 'ArrowDown' ? 1 : -1)); }
+    if (e.key === 'Enter') list.children[at]?.querySelector('a').click();
+  });
+  box.addEventListener('click', e => { if (e.target === box || e.target.closest('a')) box.close(); });
+}

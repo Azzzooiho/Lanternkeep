@@ -7,7 +7,7 @@ DATA_DIR=/var/lib/$APP      # your data and settings, readable only by the app
 STATE_DIR=/var/lib/$APP-update  # how the last update went, written only by root
 SERVICE=$APP.service
 DEFAULT_PORT=5268            # also in app/config.py
-COMMANDS="update backup restore stats uninstall set-password setup-code"
+COMMANDS="update backup restore stats uninstall set-password setup-code test-contract"
 
 say() { printf '%s\n' "$*"; }
 need_root() { [ "$(id -u)" = 0 ] || stop "run this with sudo."; }

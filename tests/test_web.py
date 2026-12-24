@@ -73,7 +73,7 @@ def test_project_from_start_to_archive(signed_in, config):
     signed_in.post(where + "/state", data={"state": "active"})
     assert '"/projects/magpie"' in signed_in.get("/").text
     signed_in.post(where + "/checks/backup/remove")
-    assert "Backup" not in signed_in.get(where).text.split("What changed")[0]
+    assert "Backup" not in signed_in.get(where + "/live").text.split("What changed")[0]
 
 
 @pytest.mark.parametrize("field, value, words", [("name", "", "Fill in"), ("url", "magpie.lan", "complete address"), ("every", "1s", "between"), ("timeout", "x", "whole number")])

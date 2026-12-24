@@ -1,4 +1,4 @@
 {% extends "base.html" %}
 {% block title %}{{ t('nav.home') }}{% endblock %}
 {% block body %}<div id="live" hx-get="/list?sort={{ sort }}" hx-trigger="tick from:body" hx-swap="innerHTML">{% include "_list.html" %}</div>
-<p><a class="button" href="/projects/new">{{ t('project.add') }}</a></p>{% endblock %}
+<p><a class="button" href="/projects/new">{{ t('project.add') }}</a> {% if projects|length > 1 %}<a class="button quiet" href="/arrange">{{ t('arrange.title') }}</a>{% endif %}</p>{% endblock %}

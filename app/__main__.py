@@ -1,4 +1,4 @@
-"""Command line: serve, migrate, backup, restore, stats, set-password, setup-code."""
+"""Command line: serve, migrate, backup, restore, stats, set-password, setup-code, test-contract."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +22,13 @@ def main() -> int:
     commands.add_parser("stats", help="show memory and disk use")
     commands.add_parser("set-password", help="choose a new password if you forgot yours")
     commands.add_parser("setup-code", help="show the code for creating the first account")
+    test = commands.add_parser("test-contract", help="say what is wrong with a project's status page")
+    test.add_argument("where", help="an address, a file, or - for text that is piped in")
+    test.add_argument("--ask-token", action="store_true", help="ask for the token of the project")
+    test.add_argument("--any-certificate", action="store_true", help="accept an https certificate you made yourself")
     args = parser.parse_args()
+    if args.command == "test-contract":
+        return test_contract(args)
     config = load_config()
 
     if args.command == "serve":
@@ -63,6 +69,52 @@ def main() -> int:
         return setup_code(config, conn) if args.command == "setup-code" else new_password(conn)
     finally:
         conn.close()
+
+
+def test_contract(args) -> int:
+    """The tester of the web page, for a terminal. Ends with 0 only if the status page can be used."""
+    import asyncio
+    import time
+
+    from app import contract, tokens
+    from app.checks import contract as status_page
+    from app.checks.base import BadSetting, Setting
+    from app.web import text
+
+    now = int(time.time())
+    if "://" in args.where:
+        try:
+            url = Setting("url", "url").clean(args.where)
+        except BadSetting as exc:
+            print(text.t(exc.key, **exc.args_), file=sys.stderr)
+            return 2
+        # Asked for, never an option: other users of the machine can see the options of a command.
+        token = tokens.clean(getpass.getpass("Token: ")) if args.ask_token else ""
+        if token is None:
+            print(text.t("setting.token"), file=sys.stderr)
+            return 2
+        print(text.t("tester.looked_at", address=status_page.page_of(url)))
+        result, problems = asyncio.run(status_page.look(url, token, now, any_certificate=args.any_certificate))
+    else:
+        try:
+            with (sys.stdin.buffer if args.where == "-" else open(args.where, "rb")) as file:
+                raw = file.read(contract.MOST_BYTES + 1)
+        except OSError as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        result, problems = status_page.judge(raw, now)
+    report = result.report
+    print(text.t("tester.good" if report and not problems else "tester.almost" if report else "tester.bad") + ".")
+    if not report:
+        print(text.say(result.message, result.args))
+        if text.has(f"{result.message}.try"):
+            print(text.say(f"{result.message}.try", result.args))
+    for problem in problems:
+        print("- " + text.t(f"contract.bad.{problem.key}", **problem.as_args()))
+    if report:
+        print(f"{report.name}: {text.t(f'status.{result.status}')}. {text.say(result.message, result.args)}")
+        print(f"{text.t('report.checks', n=len(report.checks))}, {text.t('report.metrics', n=len(report.metrics))}.")
+    return 0 if report else 1
 
 
 def lost_secrets(config) -> bool:

@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.checks import types
 from app.engine.status import ORDER, Shown, shown, worst
 
-SORTS = ("status", "name", "group")
+SORTS = ("status", "name", "group", "own")
 RANK = {**{s: i for i, s in enumerate(ORDER)}, "paused": len(ORDER)}
 
 
@@ -23,43 +23,100 @@ class CheckView:
     state: Shown
     target: str              # host:port, for the approval button
     has_link: bool
+    takes_token: bool = False
+    has_token: bool = False
+    level: str = ""
+    report: dict | None = None                                   # version, summary and links, if it describes itself
+    metrics: list[sqlite3.Row] = field(default_factory=list)
+    parts: list[CheckView] = field(default_factory=list)         # what the project itself reported
 
 
 @dataclass(frozen=True)
 class ProjectView:
     row: sqlite3.Row
     status: str
-    checks: list[CheckView]
+    checks: list[CheckView]  # with what projects reported, all in one row
 
     @property
     def main(self) -> CheckView | None:
-        """The check that explains the status."""
-        return min(self.checks, key=lambda c: RANK[c.state.status], default=None)
+        """The check that explains the status. What the project says about a part tells more than its headline."""
+        return min(self.checks, key=lambda c: (RANK[c.state.status], c.type != "reported"), default=None)
+
+    @property
+    def link(self) -> str:
+        return self.row["link"] or next((c.report["links"][0][1] for c in self.checks if c.report and c.report["links"]), "")
+
+    @property
+    def look(self) -> tuple[str, str]:
+        return next(((c.report["building"], c.report["colour"]) for c in self.checks if c.report), ("", ""))
 
 
 def checks_of(conn: sqlite3.Connection, project: sqlite3.Row, now: int) -> list[CheckView]:
-    found = []
+    """The checks of a project, with what it reported about itself below the check that asked."""
+    found, by_id = [], {}
     for r in conn.execute(
-            "SELECT c.*, s.status, s.since, s.last_run, s.last_good, s.message, s.args, s.detail, s.streak, l.check_id AS link "
+            "SELECT c.*, s.status, s.since, s.last_run, s.last_good, s.message, s.args, s.detail, s.streak, l.check_id AS link, t.check_id AS token "
             "FROM checks c LEFT JOIN check_state s ON s.check_id = c.id LEFT JOIN push_links l ON l.check_id = c.id "
-            "WHERE c.project_id = ? AND c.gone_at IS NULL ORDER BY c.position, c.id", (project["id"],)).fetchall():
-        target = types()[r["type"]].target(json.loads(r["config"])) if r["type"] in types() else None
-        found.append(CheckView(r["key"], r["type"], r["label"], r["affects"], r["every"], shown(r, now, r["every"]),
-                               f"{target[0]}:{target[1]}" if target else "", r["link"] is not None))
+            "LEFT JOIN tokens t ON t.check_id = c.id "
+            "WHERE c.project_id = ? AND c.gone_at IS NULL ORDER BY c.parent_id IS NOT NULL, c.position, c.id", (project["id"],)).fetchall():
+        kind, config = types().get(r["type"]), json.loads(r["config"])
+        target = kind.target(config) if kind else None
+        one = CheckView(r["key"], r["type"], r["label"], r["affects"], r["every"], shown(r, now, r["every"]),
+                        f"{target[0]}:{target[1]}" if target else "", r["link"] is not None, bool(kind and kind.takes_token), r["token"] is not None,
+                        config.get("level") or "")
+        by_id[r["id"]] = one
+        if r["parent_id"] is None:
+            found.append(one)
+        elif r["parent_id"] in by_id:
+            by_id[r["parent_id"]].parts.append(one)
+    for r in conn.execute("SELECT r.* FROM reports r JOIN checks c ON c.id = r.check_id WHERE c.project_id = ?", (project["id"],)):
+        if r["check_id"] in by_id:
+            object.__setattr__(by_id[r["check_id"]], "report", {**dict(r), "links": json.loads(r["links"])})
+    for r in conn.execute("SELECT m.* FROM metrics m JOIN checks c ON c.id = m.check_id WHERE c.project_id = ? ORDER BY m.position", (project["id"],)):
+        if r["check_id"] in by_id:
+            by_id[r["check_id"]].metrics.append(r)
     return found
 
 
+def flat(checks: list[CheckView]) -> list[CheckView]:
+    return [one for c in checks for one in (*c.parts, c)]
+
+
 def project_status(project: sqlite3.Row, checks: list[CheckView]) -> str:
-    return "paused" if project["state"] != "active" else worst([c.state.status for c in checks])
+    return "paused" if project["state"] != "active" else worst([c.state.status for c in flat(checks)])
+
+
+def needs_of(conn: sqlite3.Connection, project: sqlite3.Row, now: int) -> tuple[list[dict], list[dict]]:
+    """What this project depends on, and what depends on it, with their status."""
+    def seen(slug: str) -> dict:
+        row = conn.execute("SELECT * FROM projects WHERE slug = ?", (slug,)).fetchone()
+        if not row or row["state"] == "archived":
+            return {"slug": slug, "name": row["name"] if row else slug, "status": "", "there": row is not None}
+        return {"slug": slug, "name": row["name"], "status": project_status(row, checks_of(conn, row, now)), "there": True}
+    needs = [seen(r[0]) for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ? ORDER BY needs", (project["id"],)).fetchall()]
+    needed = [seen(r[0]) for r in conn.execute(
+        "SELECT p.slug FROM dependencies d JOIN projects p ON p.id = d.project_id WHERE d.needs = ? AND p.state != 'archived' ORDER BY p.slug",
+        (project["slug"],)).fetchall()]
+    return needs, needed
+
+
+def came_and_went(conn: sqlite3.Connection, project_id: int, now: int) -> list[sqlite3.Row]:
+    """Checks and numbers that the project itself added or removed this week."""
+    return conn.execute("SELECT * FROM project_changes WHERE project_id = ? AND at > ? ORDER BY id DESC LIMIT 10", (project_id, now - 7 * 86400)).fetchall()
 
 
 def overview(conn: sqlite3.Connection, now: int, sort: str) -> list[ProjectView]:
     found = []
     for project in conn.execute("SELECT * FROM projects WHERE state != 'archived' ORDER BY name COLLATE NOCASE").fetchall():
         checks = checks_of(conn, project, now)
-        found.append(ProjectView(project, project_status(project, checks), checks))
+        found.append(ProjectView(project, project_status(project, checks), flat(checks)))
     if sort == "status":
         found.sort(key=lambda p: RANK[p.status])
+    elif sort == "own":
+        first: dict[str, int] = {}
+        for p in found:
+            first[p.row["grp"]] = min(first.get(p.row["grp"], p.row["position"]), p.row["position"])
+        found.sort(key=lambda p: (not p.row["grp"], first[p.row["grp"]], p.row["grp"].lower(), p.row["position"]))
     elif sort == "group":
         found.sort(key=lambda p: (not p.row["grp"], p.row["grp"].lower()))
     return found

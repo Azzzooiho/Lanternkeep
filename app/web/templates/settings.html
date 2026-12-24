@@ -2,6 +2,7 @@
 {% block title %}{{ t('nav.settings') }}{% endblock %}
 {% block body %}<h1>{{ t('nav.settings') }}</h1>{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}{{ m.problem(problem) }}
 <section><h2>{{ t('look.title') }}</h2><form class="acts" method="post" action="/settings/look">{% for l in ('auto', 'light', 'dark') %}<button name="look" value="{{ l }}" class="{{ 'quiet' if (look or 'auto') != l }}" aria-pressed="{{ 'true' if (look or 'auto') == l else 'false' }}">{{ t('look.' ~ l) }}</button>{% endfor %}</form></section>
+<section><h2>{{ t('tester.title') }}</h2><p>{{ t('tester.about') }}</p><p><a href="/tester">{{ t('tester.open') }}</a></p></section>
 <section><h2>{{ t('archive.title') }}</h2><p><a href="/archive">{{ t('archive.see', n=archived) }}</a></p></section>
 <section><h2>{{ t('account.change') }}</h2><p>{{ t('account.change_note') }}</p><form method="post" action="/settings/password" class="form">
 <input type="hidden" name="username" value="{{ user.name }}" autocomplete="username">

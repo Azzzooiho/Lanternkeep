@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.contract import Report
+
 STATUSES = ("ok", "degraded", "down", "unknown")
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
@@ -102,6 +104,7 @@ class Result:
     detail: str = ""                            # technical, one click away
     measurements: dict[str, tuple[float, str]] = field(default_factory=dict)  # key: (value, unit)
     good_at: int | None = None                  # when it was last known good, if that isn't "now"
+    report: Report | None = None                # what the project says about itself, if this check asks for that
 
 
 @dataclass(frozen=True)
@@ -110,6 +113,8 @@ class Context:
     now: int
     beat: dict | None = None                    # a heartbeat's last call: at, status, since (link created)
     gaps: list[tuple[int, int]] = ()            # when nobody was watching since that call: start and end
+    token: str = ""                             # the project's password for its status page, if it has one
+    token_lost: bool = False                    # there is one, but it can't be used here
 
 
 class CheckType:
@@ -118,6 +123,7 @@ class CheckType:
     every = "1m"                                # how often, unless the owner chooses
     fixed_every: int | None = None              # set when the owner has nothing to choose
     confirm = True                              # try twice before believing a change
+    takes_token = False                         # whether the owner can give it a token
     limit = 20                                  # seconds after which it is cut off, whatever it is doing
 
     def clean(self, given: dict) -> dict:

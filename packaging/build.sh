@@ -22,7 +22,7 @@ else
   [ -z "${WHEELS:-}" ] || { mkdir -p "$WHEELS" && cp "$WORK"/release/wheels/*.whl "$WHEELS/"; }
 fi
 pip wheel -q --disable-pip-version-check --no-deps -w "$WORK/release/wheels" "$WORK/source"
-cp -R packaging scripts requirements.txt CHANGELOG.md LICENSE .env.example "$WORK/release/"
+cp -R packaging scripts kit requirements.txt CHANGELOG.md LICENSE .env.example "$WORK/release/"
 printf '%s\n' "$VERSION" > "$WORK/release/VERSION"
 tar -C "$WORK/release" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}" \
   -cf - . | gzip -9n > "$OUT/lanternkeep_$VERSION.tar.gz"

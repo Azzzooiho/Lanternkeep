@@ -10,10 +10,11 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from app import db, projects
+from app import db, projects, tokens
 from app.checks import types
 from app.checks.base import Context, Result
-from app.engine import history, status
+from app.engine import history, reports, status
+from app.vault import Vault
 
 log = logging.getLogger("app.checker")
 AT_ONCE = 8
@@ -38,7 +39,7 @@ def turned_back(conn: sqlite3.Connection, now: int) -> None:
     """The clock was ahead and has been corrected. Nothing may claim to come from the future."""
     with db.transaction(conn):
         for table, column in (("check_state", "since"), ("check_state", "last_run"), ("check_state", "last_good"),
-                              ("status_changes", "at"), ("push_links", "last_at"), ("own_gaps", "started_at"), ("own_gaps", "ended_at")):
+                              ("status_changes", "at"), ("push_links", "last_at"), ("reports", "at"), ("project_changes", "at"), ("own_gaps", "started_at"), ("own_gaps", "ended_at")):
             conn.execute(f"UPDATE {table} SET {column} = ? WHERE {column} > ?", (now, now))
         conn.execute("DELETE FROM points WHERE at > ?", (now,))
         for table in ("points_hour", "points_day"):
@@ -51,8 +52,9 @@ def turned_back(conn: sqlite3.Connection, now: int) -> None:
 
 class Checker:
     def __init__(self, open_db: Callable[[], sqlite3.Connection], folder: Path, clock=time.time, mono=time.monotonic,
-                 chores: Callable[[], None] | None = None):
+                 chores: Callable[[], None] | None = None, vault: Vault | None = None):
         self._open, self._folder, self._clock, self._mono = open_db, folder, clock, mono
+        self._vault = vault
         self._chores = chores                   # slow work once an hour, such as looking for a new version
         self._due: dict[int, float] = {}        # check id: when, by a clock nobody can change
         self._seen: dict[int, str] = {}         # check id: its settings, to notice changes
@@ -117,6 +119,7 @@ class Checker:
             chores_at, busy = self._mono() + 60, None
             projects.sync(conn, self._folder, int(self._clock()))
             history.tidy(conn, int(self._clock()))
+            reports.tidy(conn, int(self._clock()))
             rows = self._load(conn)
             while not self._stop.is_set():
                 self._wake.clear()
@@ -131,6 +134,7 @@ class Checker:
                     rows, files_at = self._load(conn), tick
                 if tick - tidy_at >= history.HOUR:
                     history.tidy(conn, now)
+                    reports.tidy(conn, now)
                     tidy_at = tick
                 if self._chores and tick >= chores_at and (busy is None or busy.done()):
                     chores_at = tick + history.HOUR
@@ -164,7 +168,7 @@ class Checker:
     def _load(self, conn: sqlite3.Connection) -> dict[int, sqlite3.Row]:
         """The checks to run. New and changed ones are due at once, spread a little so they don't all start together."""
         rows = {r["id"]: r for r in conn.execute(
-            "SELECT c.* FROM checks c JOIN projects p ON p.id = c.project_id WHERE p.state = 'active' AND c.gone_at IS NULL ORDER BY c.id")}
+            "SELECT c.* FROM checks c JOIN projects p ON p.id = c.project_id WHERE p.state = 'active' AND c.gone_at IS NULL AND c.parent_id IS NULL ORDER BY c.id")}
         fresh = 0
         for check_id, row in rows.items():
             settings = f"{row['type']} {row['every']} {row['config']}"
@@ -183,7 +187,7 @@ class Checker:
         try:
             check = types()[row["type"]]
             async with limit:
-                result = await run_check(conn, row, int(self._clock()))
+                result = await run_check(conn, row, int(self._clock()), self._vault)
             now = int(self._clock())
             with db.transaction(conn):
                 current = conn.execute("SELECT c.config, c.gone_at, p.state FROM checks c JOIN projects p ON p.id = c.project_id "
@@ -192,7 +196,14 @@ class Checker:
                     return  # it was changed or paused meanwhile, so this answer is about something else
                 settled = status.settle(conn, row["id"], result, now, check.confirm)
                 history.record(conn, row["id"], now, result.measurements)
-            if settled.retry and row["id"] in self._due:
+                if result.report:
+                    retry = reports.take(conn, row, result.report, now)
+                elif check.takes_token:  # it asked for a report and got none
+                    retry = reports.silence(conn, row, now)
+                else:
+                    retry = False
+                    reports.follow(conn, row, result.message not in ("heartbeat.late", "heartbeat.missed_maybe"), now)
+            if (settled.retry or retry) and row["id"] in self._due:
                 self._due[row["id"]] = self._mono() + status.RETRY_AFTER
                 self._wake.set()
         except asyncio.CancelledError:
@@ -201,7 +212,7 @@ class Checker:
             log.exception("The result of check %s could not be stored", row["id"])
 
 
-async def run_check(conn: sqlite3.Connection, row, now: int) -> Result:
+async def run_check(conn: sqlite3.Connection, row, now: int, vault: Vault | None = None) -> Result:
     """Run a check within its limits. Always gives a Result."""
     try:
         check, config = types()[row["type"]], json.loads(row["config"])
@@ -211,7 +222,9 @@ async def run_check(conn: sqlite3.Connection, row, now: int) -> Result:
         link = conn.execute("SELECT last_at, last_status FROM push_links WHERE check_id = ?", (row["id"],)).fetchone()
         gaps = conn.execute("SELECT started_at, ended_at FROM own_gaps WHERE ended_at >= ?",
                             (link["last_at"],)).fetchall() if link and link["last_at"] else []
-        context = Context(now, {"at": link["last_at"], "status": link["last_status"]} if link else None, [tuple(g) for g in gaps])
+        token, lost = tokens.get(conn, vault, row["id"], target) if check.takes_token and vault else ("", False)
+        context = Context(now, {"at": link["last_at"], "status": link["last_status"]} if link else None,
+                          [tuple(g) for g in gaps], token, lost)
         async with asyncio.timeout(check.limit):
             return await check.run(config, context)
     except TimeoutError:

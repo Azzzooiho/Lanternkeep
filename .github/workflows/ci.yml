@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -q --require-hashes -r requirements.txt
-      - run: pip install -q pytest
+      - run: pip install -q pytest jsonschema
       - run: python -m pytest -q
 
   scripts:
