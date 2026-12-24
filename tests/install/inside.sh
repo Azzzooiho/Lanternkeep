@@ -1,55 +1,143 @@
 #!/usr/bin/env bash
-# Runs inside the test machine, as root.
-set -euo pipefail
-DATA=/var/lib/lanternkeep URL=http://127.0.0.1:5268
+# Runs inside the test machine, as root: inside.sh STEP
+set -Eeuo pipefail
+DATA=/var/lib/lanternkeep STATE=/var/lib/lanternkeep-update/state.json URL=http://127.0.0.1:5268 SITE=/root/site
 step() { printf '\n== %s\n' "$*"; }
-count() { sqlite3 "$DATA/app.db" "SELECT count(*) FROM projects"; }
-post() { curl -fsS -o /dev/null -b /tmp/jar -c /tmp/jar -H "Origin: $URL" "$@"; }
+fail() { echo "FAILED: $*"; cat "$STATE" || true; journalctl --no-pager -n 40 || true; exit 1; }
+trap 'fail "line $LINENO"' ERR
+sql() { python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchone()[0])' "$DATA/app.db" "$1"; }
+page() { curl -fsS --noproxy '*' -b /root/jar -c /root/jar -H "Origin: $URL" "$@"; }
+version() { cat /opt/lanternkeep/current/VERSION; }
+is() { [ "$1" = "$2" ] || fail "expected \"$2\", got \"$1\""; }
+publish() { # publish VERSION...: what "GitHub" lists
+  mkdir -p "$SITE/repos/Azzzooiho/lanternkeep"
+  ln -sfn /releases/download "$SITE/download"
+  python3 - "$@" > "$SITE/repos/Azzzooiho/lanternkeep/releases" <<'PY'
+import json, sys
+print(json.dumps([{"tag_name": f"v{v}", "draft": False, "prerelease": "-" in v, "body": f"- Notes of {v}"} for v in sys.argv[1:]]))
+PY
+  curl -fs --noproxy '*' -o /dev/null http://127.0.0.1:8099/ || systemd-run -q --unit fake-github-$RANDOM python3 -m http.server 8099 -b 127.0.0.1 -d "$SITE"
+  for _ in $(seq 20); do curl -fs --noproxy '*' -o /dev/null http://127.0.0.1:8099/ && break; sleep 0.3; done
+}
+press_update() { # the way the browser does it. Sets RESULT to the last phase
+  page -o /dev/null -X POST -d '' "$URL/about/check"
+  grep -q "Notes of $1" <<< "$(page "$URL/about")" || fail "version $1 isn't offered"
+  page -o /dev/null -X POST -d '' "$URL/about/update"
+  sleep 2
+  for _ in $(seq 120); do
+    RESULT="$(sed 's/.*"phase":"\([a-z]*\)".*/\1/' "$STATE")"
+    case "$RESULT" in checking | installing | undoing) sleep 0.5 ;; *) break ;; esac
+  done
+  sleep 1
+}
+healthy() { systemctl is-active --quiet lanternkeep && page "$URL/alive" >/dev/null && is "$(sql 'SELECT count(*) FROM projects')" 1; }
 
-git config --global --add safe.directory '*'
-git config --global user.name test
-git config --global user.email test@example.invalid
-git clone -q /src /srv/repo
-git -C /srv/repo checkout -q -B main
-
-step "install"
-APP_REPO=/srv/repo APP_BRANCH=main bash /srv/repo/scripts/get.sh
-systemctl is-active lanternkeep
-test "$(stat -c '%U %a' "$DATA")" = "lanternkeep 700"
-
-step "an account and a project"
-post -d "code=$(cat "$DATA/setup-code")&name=sam&password=long enough pw&again=long enough pw" "$URL/start"
-test ! -e "$DATA/setup-code"
-post --data-urlencode "url=$URL/alive" -d 'type=web&name=Itself&text=&affects=&every=30s&slow_ms=3000&timeout=10&codes=200-399' "$URL/projects/new"
-test "$(count)" = 1
-
-step "killed four times"
-for _ in 1 2 3 4; do systemctl kill -s KILL lanternkeep; sleep 7; done
-systemctl is-active lanternkeep
-test "$(sqlite3 "$DATA/app.db" 'PRAGMA integrity_check')" = ok
-
-step "update"
-git -C /srv/repo commit -q --allow-empty -m newer
-lanternkeep-update
-test "$(count)" = 1
-before="$(readlink /opt/lanternkeep/current)"
-
-step "an update that deletes data and doesn't start"
-echo 'DELETE FROM projects;' > /srv/repo/app/db/migrations/9999_bad.sql
-sed -i '1a raise SystemExit("broken on purpose")' /srv/repo/app/web/app.py
-git -C /srv/repo add -A
-git -C /srv/repo commit -q -m broken
-if lanternkeep-update; then echo "a broken update was accepted"; exit 1; fi
-systemctl is-active lanternkeep
-test "$(count)" = 1
-test "$(readlink /opt/lanternkeep/current)" = "$before"
-
-step "backup and restore"
-lanternkeep-backup
-rm "$DATA"/projects/*.toml
-lanternkeep-restore "$DATA"/backups/*manual*
-test "$(ls "$DATA/projects")" = itself.toml
-echo junk > /tmp/junk.tar.gz
-if lanternkeep-restore /tmp/junk.tar.gz; then echo "a junk backup was accepted"; exit 1; fi
-sleep 3
-systemctl is-active lanternkeep
+install() {
+  step "a clean install"
+  publish 0.9.0
+  # shellcheck disable=SC2086
+  bash -s -- $OPTIONS < /releases/install.sh | tee /root/out
+  is "$(version)" 0.9.0
+  is "$(stat -c '%U %a' "$DATA")" "lanternkeep 700"
+  code="$(cat "$DATA/setup-code")"
+  grep -q "$code" /root/out
+  grep -Eq "http://[0-9.]+:5268" /root/out
+  is "$(lanternkeep-setup-code)" "$code"
+  step "an account needs the setup code"
+  is "$(page -o /dev/null -w '%{http_code}' -d 'code=AAAA-AAAA&name=sam&password=long enough pw&again=long enough pw' "$URL/start" 2>/dev/null || true)" 400
+  page -o /dev/null -d "code=$code&name=sam&password=long enough pw&again=long enough pw" "$URL/start"
+  test ! -e "$DATA/setup-code"
+  page -o /dev/null --data-urlencode "url=$URL/alive" -d 'type=web&name=Itself&text=&affects=&every=30s&slow_ms=3000&timeout=10&codes=200-399' "$URL/projects/new"
+  healthy
+  step "the install command again"
+  # shellcheck disable=SC2086
+  bash -s -- $OPTIONS < /releases/install.sh | grep "newest version"
+  step "killed four times"
+  for _ in 1 2 3 4; do systemctl kill -s KILL lanternkeep; sleep 7; done
+  healthy
+  is "$(sql 'PRAGMA integrity_check')" ok
+}
+update() {
+  step "Update now, in the browser"
+  publish 0.9.0 0.9.1
+  press_update 0.9.1
+  is "$RESULT $(version)" "done 0.9.1"
+  healthy
+  publish 0.9.1 0.9.2
+  step "a planted link can't make root change another file"
+  echo untouched > /root/victim
+  chmod 600 /root/victim
+  mv "$DATA/.env" /root/env.saved
+  ln -s /root/victim "$DATA/.env"
+  ln -s /root "$DATA/restore.1"
+  if lanternkeep-update; then fail "it went on with a planted link"; fi
+  is "$(cat /root/victim) $(stat -c %U /root/victim)" "untouched root"
+  rm "$DATA/.env" "$DATA/restore.1"
+  mv /root/env.saved "$DATA/.env"
+  step "Update now, to a version that deletes data and doesn't start"
+  press_update 0.9.2
+  is "$RESULT $(version)" "undone 0.9.1"
+  healthy
+  grep -q "with your data as it was" <<< "$(page "$URL/about")"
+}
+refuse() {
+  before="$(systemctl show -p MainPID --value lanternkeep)"
+  for bad in "0.9.3 changed" "0.9.4 signature" "0.9.5 signature" "0.9.6 signature"; do
+    step "refuses ${bad}"
+    publish 0.9.1 "${bad% *}"
+    if lanternkeep-update; then fail "a bad release was accepted"; fi
+    grep -q "\"phase\":\"failed\".*\"problem\":\"${bad#* }\"" "$STATE"
+  done
+  step "never goes to an older version"
+  publish 0.9.0
+  lanternkeep-update
+  is "$(version)" 0.9.1
+  is "$(systemctl show -p MainPID --value lanternkeep)" "$before" # it kept running all the time
+  healthy
+  step "only one word is taken from the app, and only from the app"
+  is "$(stat -c '%U %G %a' /run/lanternkeep-update.sock)" "root lanternkeep 660"
+  if runuser -u nobody -- python3 -c 'import socket; socket.socket(socket.AF_UNIX).connect("/run/lanternkeep-update.sock")' 2>/dev/null; then fail "anyone can knock"; fi
+}
+cut_off() {
+  step "an update that is cut off halfway"
+  publish 0.9.1 0.9.7
+  systemd-run -q --unit cut-off lanternkeep-update
+  for _ in $(seq 120); do [ "$(version)" != 0.9.7 ] || break; sleep 0.5; done
+  is "$(version)" 0.9.7
+  for _ in $(seq 40); do [ "$(sql 'SELECT count(*) FROM projects')" != 0 ] || break; sleep 0.5; done
+  is "$(sql 'SELECT count(*) FROM projects')" 0
+  sync
+}
+after_power_cut() {
+  step "after the power came back"
+  for _ in $(seq 40); do page "$URL/alive" >/dev/null 2>&1 && break; sleep 0.5; done
+  is "$(version)" 0.9.1
+  healthy
+  grep -q '"phase":"undone".*"problem":"power"' "$STATE"
+  test ! -e /var/lib/lanternkeep-update/pending
+}
+restore() {
+  step "backup and restore"
+  lanternkeep-backup
+  rm "$DATA"/projects/*.toml
+  lanternkeep-restore "$DATA"/backups/*manual*
+  is "$(ls "$DATA/projects")" itself.toml
+  echo junk > /root/junk.tar.gz
+  if lanternkeep-restore /root/junk.tar.gz; then fail "a junk backup was accepted"; fi
+  sleep 3
+  healthy
+}
+remove() {
+  step "uninstall, install again, uninstall for good"
+  lanternkeep-uninstall --yes
+  test -s "$DATA/app.db"
+  test ! -e /opt/lanternkeep
+  is "$(find /etc/systemd /usr/local/bin -name '*lanternkeep*' | wc -l)" 0
+  publish 0.9.1
+  # shellcheck disable=SC2086
+  bash -s -- $OPTIONS < /releases/install.sh
+  healthy
+  lanternkeep-uninstall --yes --delete-data
+  test ! -e "$DATA"
+}
+"$1"

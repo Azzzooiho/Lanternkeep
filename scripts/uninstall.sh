@@ -8,16 +8,16 @@ set -euo pipefail
 # Inside a function, because this file deletes itself along the way.
 main() {
   need_root
-  local yes="" wipe="" answer="" option source
+  local yes="" wipe="" answer="" option
   for option in "$@"; do
     case "$option" in
       --yes) yes=1 ;;
       --delete-data) wipe=1 ;;
-      *) stop_with "unknown option $option. Use --yes or --delete-data." ;;
+      *) stop "unknown option $option. Use --yes or --delete-data." ;;
     esac
   done
   if [ -z "$yes" ]; then
-    can_ask || stop_with "there is nobody to ask. Add --yes to go ahead."
+    can_ask || stop "there is nobody to ask. Add --yes to go ahead."
     ask answer "Remove the app from this server? [y/N] "
     case "$answer" in [yY]*) ;; *) say "Nothing was removed."; return ;; esac
     if [ -z "$wipe" ] && [ -d "$DATA_DIR" ]; then
@@ -29,14 +29,13 @@ main() {
   fi
 
   cd /
-  source="$(cat "$HOME_DIR/source" 2>/dev/null || true)"
   if has_systemd; then
-    systemctl disable --quiet --now "$SERVICE" 2>/dev/null || true
-    rm -f -- "/etc/systemd/system/$SERVICE"
+    systemctl disable --quiet --now "$APP-update.socket" "$APP-update-recover.service" "$SERVICE" 2>/dev/null || true
+    for option in $UNITS; do rm -f -- "/etc/systemd/system/$option"; done
     systemctl daemon-reload
   fi
   for option in $COMMANDS; do rm -f -- "/usr/local/bin/$APP-$option"; done
-  rm -rf -- "${HOME_DIR:?}"
+  rm -rf -- "${HOME_DIR:?}" "${STATE_DIR:?}"
   if [ -n "$wipe" ]; then
     rm -rf -- "${DATA_DIR:?}"
     userdel "$APP" 2>/dev/null || true
@@ -44,9 +43,6 @@ main() {
   else
     # The account stays too: it owns the data.
     say "Removed. Your data is still in $DATA_DIR, and installing again picks it up."
-  fi
-  if [ -n "$source" ] && [ -d "$source" ]; then
-    say "Your own download in $source was left alone. You can delete it."
   fi
 }
 main "$@"

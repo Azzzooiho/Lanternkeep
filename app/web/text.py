@@ -23,7 +23,7 @@ def t(key: str, **args) -> str:
     words = _words("en")
     if args.get("n") == 1 and f"{key}.one" in words:
         key = f"{key}.one"
-    return words.get(key, key).format_map({"app": PRODUCT_NAME, **args})
+    return words.get(key, key).format_map({"app": PRODUCT_NAME, "command": PRODUCT_NAME.lower(), **args})
 
 
 def outline(notes: str) -> list[tuple[str, str]]:

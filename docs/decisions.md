@@ -26,3 +26,21 @@ Newest last. Each one says what was chosen and why.
     roles and invites (one account), router ports, DuckDNS, public certificates and installing Tailscale (home network
     only), and running programs (it only watches).
 15. **AGPL-3.0**, the same as Hearthkeep, so its installer, signing and update ideas can be reused.
+16. **One install script does everything:** first install, `lanternkeep-update` and **Update now**. So every way in has the
+    same checks on signature, checksum and version. It is `packaging/install.sh`.
+17. **The app can only ask, not choose.** The page has no rights to change the program. It sends one word, "stable" or
+    "test", to a small service that runs as root. That service finds, downloads and checks the newest version by itself.
+    Someone who takes over the page could at most install the newest genuine version.
+18. **A release contains everything it needs**, so nothing else is downloaded while installing. Building happens on GitHub,
+    and signing in a separate job that runs no build tools.
+19. **Root never writes in the app's own folder.** A planted link there could make root change any file. Anything
+    needed there is written by the app's own user.
+20. **A power cut during an update** is undone when the machine starts again.
+21. **argon2id for passwords**, with 32 MB per check so it fits the memory limit. Old passwords are converted at the next login.
+22. **Secrets are encrypted with a key that is never in a backup.** This protects copies of backups, not a machine that was
+    broken into, because the key is on the same disk. The cost: after moving to a new machine, two-step login is turned
+    off and has to be set up again.
+23. **Setting a new password on the server also turns off two-step login**, for when the phone is lost too.
+24. **No way to open the app to the internet.** The old setting for it is gone, and visitors that a proxy or tunnel lets in are
+    refused by the address it passes on. A proxy that hides that address can't be noticed.
+25. **Installing it like an app** needs HTTPS in most browsers, so on a home network it is a shortcut. Not built.

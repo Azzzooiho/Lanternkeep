@@ -3,7 +3,7 @@
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Foundations: database, login, web page and heartbeat checks, plain list, install, update, backup, restore | Approved |
-| 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | In progress |
+| 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | **Built, waiting for the owner's review and the steps under Next** |
 | 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Not started |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Not started |
 | 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks | Not started |
@@ -20,18 +20,18 @@
   key (made by the owner), a small root helper for updates, and one pull request per milestone.
 - Still needed: the visual direction (in milestone 2), and any change to Hearthkeep, Magpie or Proxmox.
 
-## What was tested in milestone 1
+## What was tested
 
-- Automated tests on Python 3.11 in Debian 12 and 3.13 in Debian 13: slow, broken, hostile and unreachable pages,
-  restarts, gaps and wrong clocks.
-- The real app in a browser: phone and desktop widths, keyboard start, and a server that disappears.
-- On Ubuntu 24.04 **with systemd**: install, start after a reboot, four hard kills, an update, a broken update that also
-  deleted data (undone by itself), restore, a junk backup file, uninstall, and installing again with the data kept.
-- On Debian 12 and 13 images **without systemd**: the installer and the running app. The step that installs Debian
-  packages was skipped there, because Debian's package server can't be reached from the build environment.
-- **Not tested on the owner's VM.**
+- **Automated tests** on Python 3.11 and 3.13: slow, broken, hostile and unreachable pages, restarts, gaps, wrong
+  clocks, setup code, two-step login, encryption, and finding and starting updates.
+- **On clean Debian 12 and 13 with systemd** (GitHub's machines), with releases signed by a throwaway key: install, install
+  again, four hard kills, **Update now** through the page, a version that deletes data and doesn't start, a changed, an unsigned,
+  a wrongly signed and a renamed old release, a planted link in the app's folder, a power cut in the middle of an
+  update, backup, restore, and uninstall.
+- **In a real browser:** phone and desktop widths, light and dark, and the page that waits while an update runs.
+- **Not tested:** the owner's own VM, and a real published release, because the signing key doesn't exist yet.
 
-## Measured
+## Measured in milestone 1
 
 | | 3 projects | 30 projects |
 |---|---|---|
@@ -39,7 +39,8 @@
 | CPU, checks every minute | 0.2% of one core | 0.7% of one core |
 | Database with two years of history | about 1 MB | about 11 MB |
 
-The program itself takes 39 MB per version, and the newest two are kept.
+With milestone 1b, memory is 77 MB with 3 projects and 86 MB with 30 (highest: 100, just after a login). CPU stayed about
+the same. The encryption and password libraries are the difference.
 
 ## Known limits
 
@@ -47,14 +48,11 @@ The program itself takes 39 MB per version, and the newest two are kept.
 - If the VM stops, nothing tells the owner (outside watcher, milestone 3).
 - Hearthkeep and Magpie can only be watched from the outside until they support the contract (milestone 2).
 - Backups stay on the same machine.
-
-## Milestone 1b so far
-
-- Written: setup code, argon2id passwords, two-step login, encrypted secrets, activity log, About page. They still need
-  their own tests and a look in the browser.
-- Not started: signed releases, the new installer, the update helper behind "Update now", and the beginner's guide.
-  Until then "Update now" says the helper didn't answer.
+- Whoever controls the owner's GitHub account can publish a signed release. Two-step login there matters.
 
 ## Next
 
-Milestone 1b, then 2. Still useful to know: the Proxmox version, and any other VM or app to watch.
+1. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
+   ([signing-key.md](signing-key.md)).
+2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.2.0.
+3. Milestone 2. Still useful to know: the Proxmox version, and any other VM or app to watch.

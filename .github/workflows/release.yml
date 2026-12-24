@@ -1,0 +1,114 @@
+name: Release
+
+# How to publish: on GitHub, Actions -> Release -> Run workflow, and type the version, such as 0.2.0.
+# The version must already be in app/config.py and CHANGELOG.md. It is signed with the key in the repository secret
+# MINISIGN_SECRET_KEY. See docs/signing-key.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, without the v (such as 0.2.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is everything ready for this version?
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || stop "Choose the branch main."
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || stop "$VERSION is not a version such as 0.2.0."
+          grep -qx "VERSION = \"$VERSION\"" app/config.py || stop "The program says it is another version. Ask for a release of $VERSION to be prepared first."
+          grep -q "^## \[$VERSION\]" CHANGELOG.md || stop "CHANGELOG.md says nothing about $VERSION."
+          ! grep -qx 'SIGNING_KEYS=""' packaging/install.sh || stop "The installer has no signing key yet. See docs/signing-key.md."
+          ! git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null || stop "Version $VERSION was already published."
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -q --require-hashes -r requirements.txt
+      - run: pip install -q pytest
+      - run: python -m pytest -q
+      - run: packaging/build.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Its own job, so no build tool or library ever runs on a machine that has the signing key.
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - name: Sign
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          [ -n "$MINISIGN_SECRET_KEY" ] || { echo "::error::The secret MINISIGN_SECRET_KEY is missing. See docs/signing-key.md."; exit 1; }
+          (cd dist && sha256sum -c checksums.txt)
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
+          # The signed comment names the version, so an old release can't be passed off as a new one.
+          minisign -S -s "$key" -m dist/checksums.txt -t "lanternkeep $VERSION" </dev/null
+          # Check with the first key in the installer: the one that installed copies already know.
+          first="$(sed -n 's/^SIGNING_KEYS="\([^ "]*\).*/\1/p' packaging/install.sh)"
+          [ "$(minisign -V -Q -P "$first" -m dist/checksums.txt)" = "lanternkeep $VERSION" ]
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="$VERSION" '/^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } } found' CHANGELOG.md > notes.md
+          args=(--title "Lanternkeep $VERSION" --target "$GITHUB_SHA" --notes-file notes.md)
+          case "$VERSION" in *-*) args+=(--prerelease) ;; esac
+          gh release create "v$VERSION" "dist/lanternkeep_$VERSION.tar.gz" dist/checksums.txt dist/checksums.txt.minisig "${args[@]}"
+
+  try:
+    name: Install what was published on Debian ${{ matrix.debian }}
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: ["12", "13"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install it the way you would
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          printf 'FROM debian:${{ matrix.debian }}\nRUN apt-get update -qq && apt-get install -y -qq systemd systemd-sysv curl ca-certificates >/dev/null\nCMD ["/sbin/init"]\n' | docker build -q -t try -
+          docker run -d --name try --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock try
+          sleep 8
+          case "$VERSION" in *-*) option=--test-versions ;; *) option= ;; esac
+          docker exec -i try bash -s -- $option < packaging/install.sh
+          docker exec try grep -x "$VERSION" /opt/lanternkeep/current/VERSION

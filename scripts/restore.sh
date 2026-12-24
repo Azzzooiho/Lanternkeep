@@ -8,14 +8,15 @@ if [ $# -ne 1 ]; then
   ls -1t "$DATA_DIR/backups" 2>/dev/null || say "There are no backups yet."
   exit 1
 fi
-[ -f "$1" ] || stop_with "there is no file at $1"
-COPY="$(mktemp "$DATA_DIR/restore.XXXXXX")"
-trap 'rm -f -- "${COPY:?}"' EXIT
-cat -- "$1" > "$COPY"
-chown "$APP:$APP" "$COPY"
+[ -f "$1" ] || stop "there is no file at $1"
+# The copy is made by the app's own user. Root never writes in the app's folder, where a planted link could mislead it.
+COPY="$DATA_DIR/restore.$$"
+as_user() { (cd / && runuser -u "$APP" -- "$@"); }
+trap 'as_user rm -f -- "${COPY:?}"' EXIT
+as_user bash -c 'umask 077; set -C; cat > "$1"' _ "$COPY" < "$1"
 has_systemd && systemctl stop "$SERVICE"
 RESULT=0
 as_app restore "$COPY" || RESULT=$?
 has_systemd && systemctl start "$SERVICE"
-[ "$RESULT" = 0 ] || stop_with "nothing was restored. Your data is as it was."
-if has_systemd; then wait_until_alive || stop_with "the data is back, but the app did not start. See why with: journalctl -u $SERVICE -n 50"; fi
+[ "$RESULT" = 0 ] || stop "nothing was restored. Your data is as it was."
+if has_systemd; then wait_until_alive || stop "the data is back, but the app did not start. See why with: journalctl -u $SERVICE -n 50"; fi
