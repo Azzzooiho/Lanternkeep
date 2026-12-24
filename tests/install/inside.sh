@@ -30,7 +30,7 @@ press_update() { # the way the browser does it. Sets RESULT to the last phase
   done
   sleep 1
 }
-healthy() { systemctl is-active --quiet lanternkeep && page "$URL/alive" >/dev/null && is "$(sql 'SELECT count(*) FROM projects')" 1; }
+healthy() { systemctl is-active --quiet lanternkeep && page "$URL/alive" >/dev/null && is "$(sql 'SELECT count(*) FROM projects')" "${PROJECTS:-2}"; }
 
 install() {
   step "a clean install"
@@ -48,7 +48,7 @@ install() {
   page -o /dev/null -d "code=$code&name=sam&password=long enough pw&again=long enough pw" "$URL/start"
   test ! -e "$DATA/setup-code"
   page -o /dev/null --data-urlencode "url=$URL/alive" -d 'type=web&name=Itself&text=&affects=&every=30s&slow_ms=3000&timeout=10&codes=200-399' "$URL/projects/new"
-  healthy
+  PROJECTS=1 healthy
   step "a project made with the kit, and the contract tester"
   systemd-run -q --unit woodpile python3 "$(find /opt/lanternkeep -path '*kit/woodpile/woodpile.py' | head -1)" /
   sleep 2
@@ -58,6 +58,25 @@ install() {
   step "the install command again"
   # shellcheck disable=SC2086
   bash -s -- $OPTIONS < /releases/install.sh | grep "newest version"
+  step "the list of Docker containers, for the app and nobody else"
+  systemctl is-active --quiet lanternkeep-docker.timer
+  test ! -e /run/lanternkeep-docker/containers.json
+  python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind("/run/docker.sock")'
+  cat > /usr/local/bin/docker <<'SH'
+#!/bin/sh
+[ "$1" = ps ] && echo abc || echo '{"name":"/demo","state":"running","health":"","restarts":0,"exit":0}'
+SH
+  chmod 755 /usr/local/bin/docker
+  systemctl start lanternkeep-docker.service
+  runuser -u lanternkeep -- cat /run/lanternkeep-docker/containers.json | python3 -c 'import json, sys; assert json.load(sys.stdin)["containers"][0]["name"] == "/demo"'
+  is "$(stat -c '%U %G %a' /run/lanternkeep-docker)" "root lanternkeep 750"
+  if runuser -u nobody -- cat /run/lanternkeep-docker/containers.json 2>/dev/null; then fail "anyone can read the list"; fi
+  step "this server and its services"
+  echo "groups that may ping: $(cat /proc/sys/net/ipv4/ping_group_range)"
+  page -o /dev/null -d 'what=machine' "$URL/homelab/watch"
+  page -o /dev/null -d 'type=service&unit=lanternkeep&label=&affects=&every=20s' "$URL/projects/this-server/checks/new"
+  for _ in $(seq 40); do [ "$(sql "SELECT count(*) FROM check_state WHERE message IN ('service.ok', 'machine.up')")" = 2 ] && break; sleep 0.5; done
+  is "$(sql "SELECT count(*) FROM check_state WHERE message IN ('service.ok', 'machine.up')")" 2
   step "killed four times"
   for _ in 1 2 3 4; do systemctl kill -s KILL lanternkeep; sleep 7; done
   healthy
@@ -127,7 +146,7 @@ restore() {
   lanternkeep-backup
   rm "$DATA"/projects/*.toml
   lanternkeep-restore "$DATA"/backups/*manual*
-  is "$(ls "$DATA/projects")" itself.toml
+  is "$(cd "$DATA/projects" && echo *)" "itself.toml this-server.toml"
   echo junk > /root/junk.tar.gz
   if lanternkeep-restore /root/junk.tar.gz; then fail "a junk backup was accepted"; fi
   sleep 3

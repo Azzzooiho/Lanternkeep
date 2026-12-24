@@ -30,12 +30,12 @@ main() {
 
   cd /
   if has_systemd; then
-    systemctl disable --quiet --now "$APP-update.socket" "$APP-update-recover.service" "$SERVICE" 2>/dev/null || true
+    systemctl disable --quiet --now "$APP-update.socket" "$APP-update-recover.service" "$APP-docker.timer" "$SERVICE" 2>/dev/null || true
     for option in $UNITS; do rm -f -- "/etc/systemd/system/$option"; done
     systemctl daemon-reload
   fi
   for option in $COMMANDS; do rm -f -- "/usr/local/bin/$APP-$option"; done
-  rm -rf -- "${HOME_DIR:?}" "${STATE_DIR:?}"
+  rm -rf -- "${HOME_DIR:?}" "${STATE_DIR:?}" "/run/${APP:?}-docker"
   if [ -n "$wipe" ]; then
     rm -rf -- "${DATA_DIR:?}"
     userdel "$APP" 2>/dev/null || true

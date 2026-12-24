@@ -12,6 +12,9 @@
 <button>{{ t('account.change') }}</button></form><form method="post" action="/logout"><button class="quiet">{{ t('account.logout') }}</button></form></section>
 <section><h2>{{ t('two.title') }}</h2><p>{{ t('two.about') }}</p><p><a href="/settings/two-step">{{ t('two.is_on' if user.two_step else 'two.turn_on') }}</a></p></section>
 <section><h2>{{ t('activity.title') }}</h2><p>{{ t('activity.about') }}</p><p><a href="/settings/activity">{{ t('activity.see') }}</a></p></section>
+<section id="places"><h2>{{ t('places.title') }}</h2><p>{{ t('places.about') }}</p><ul class="history">{% for ip, where in places %}<li><span class="hint">{{ t('places.' ~ where) }}</span> <code>http://{{ ip }}:{{ port }}</code> <button class="quiet copy" type="button" data-copy="http://{{ ip }}:{{ port }}" data-done="{{ t('places.copied') }}" hidden>{{ t('places.copy') }}</button></li>{% else %}<li>{{ t('places.none') }}</li>{% endfor %}</ul>
+{% if tried is defined %}<div class="note" role="status">{% for ip, fine in tried %}<p>{{ m.mark('ok' if fine else 'down', False) }} {{ t('places.fine' if fine else 'places.fails', where=ip) }}</p>{% else %}<p>{{ t('places.none') }}</p>{% endfor %}<p>{{ t('places.rest', port=port) }}</p></div>{% endif %}
+<form method="post" action="/settings/connection#places"><button class="quiet">{{ t('places.check') }}</button></form></section>
 <section><h2>{{ t('own.title') }}</h2><dl>
 <dt>{{ t('own.checker') }}</dt><dd>{{ t('own.running' if watching else 'own.stopped') }}</dd>
 {% if memory %}<dt>{{ t('own.memory') }}</dt><dd>{{ memory }} MB</dd>{% endif %}

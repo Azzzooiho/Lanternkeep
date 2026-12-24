@@ -75,6 +75,14 @@ Lanternkeep can't send anything when its own machine, the power or your internet
 2. Press **Save and test**.
 3. Press **Test the real alarm** once. Within about 6 minutes the service should warn you.
 
+## 8. Watch your server, Proxmox and internet
+
+1. Open **Homelab** and press **Watch this server** and **Watch my internet**.
+2. Press **Connect Proxmox** and follow the steps. It takes about five minutes.
+3. If the page asks **Do these belong together?**, check the list and press **Save my choice**.
+
+More about this: [Watching your homelab](homelab.md).
+
 ## Later
 
 - **Updating:** when **New version** appears at the top, open **About** and press **Update now**.

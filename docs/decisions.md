@@ -75,3 +75,20 @@ Newest last. Each one says what was chosen and why.
 42. **healthchecks.io as outside watcher.** It gets an empty call to a private link every minute, with "alive" as the only text.
     Any other service that watches a link works too. It answers "OK" to wrong links as well, so the text of the answer is read.
 43. **Maintenance also covers what depends on the project**, because that will fail too. It never lasts longer than a day.
+44. **Machines, internet and power are ordinary projects.** Alerts, maintenance, history and "needs" work for them without extra code.
+    What they report uses the same path as a project's own status page, so there are no separate tables for machines or drops.
+45. **A Proxmox token with any right that doesn't end in `.Audit` is refused**, and asked again every hour. The token is only sent
+    after the server showed the certificate that the owner confirmed.
+46. **A virtual machine that is off is only a problem if it's set to start by itself.** Nothing has to be set in the app for that.
+47. **Backups in Proxmox are judged by their tasks.** Listing the files needs a right that also allows making backups.
+48. **Docker through a helper:** root writes names, states and counters to a file twice a minute. The app can only read it. If Docker
+    doesn't answer, the list gets old and the state becomes unknown, not "gone".
+49. **`node_exporter` instead of an agent of our own** for other machines: widely used, read-only and kept up to date by Debian.
+50. **A disk prediction needs two weeks of steady growth** that still goes on, and looks 90 days ahead at most. One big copy isn't a trend.
+51. **The internet is down only if neither public address nor public DNS answers.** One silent address or a router that
+    ignores pings is no problem by itself.
+52. **Power cuts without a UPS are estimates.** They compare our last sign of life, the start of this machine and of the host, and
+    whether Proxmox stopped its machines in one task, which it does at a proper shutdown.
+53. **Speed tests are never added by themselves**, and the page shows the monthly data use first.
+54. **Links between projects are only suggested.** A guess that is wrong would hide the real cause, so the owner confirms.
+55. **Proxmox 8 gets advice, not a warning**, though it no longer gets updates. A warning that stays for months teaches people to ignore the page.

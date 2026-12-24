@@ -46,3 +46,12 @@ nav button{margin:0;border:0;padding:.6rem 0;font-weight:400;color:inherit}dialo
 
 .acts select{width:auto}.acts select+button,.acts select{margin:0}.history li>div{flex:1 1 16rem}.note-text{white-space:pre-line}ol.history{list-style:none}.history p{margin:.1rem 0}
 .headline .mark{flex:none}.history li{align-items:flex-start}.card h3{margin:0}nav .quiet{color:inherit}@media(max-width:46rem){nav{gap:.2rem .85rem;font-size:1rem}}
+
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem 1.6rem}.chart{margin:.6rem 0}.plot{position:relative;touch-action:pan-y}.plot svg{display:block;width:100%;height:auto}
+.plot text{fill:var(--soft);font-size:13px}.plot .grid{stroke:var(--line);stroke-width:1}.plot .line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.plot .dot{fill:var(--accent);stroke:var(--card);stroke-width:2}.plot .cross{stroke:var(--soft);stroke-width:1}
+.tip{position:absolute;top:0;margin:0;background:var(--ink);color:var(--bg);padding:.2rem .6rem;border-radius:.4rem;font-size:.9rem;pointer-events:none;white-space:nowrap}
+.wide{overflow-x:auto}table{border-collapse:collapse;font-size:.95rem}th,td{text-align:left;padding:.35rem 1.2rem .35rem 0;border-top:1px solid var(--line)}thead th{border:0;color:var(--soft);font-weight:400}h4{margin:1rem 0 .2rem;font-size:1rem}
+.guests{list-style:none;padding:0;margin:.3rem 0}.guests li{display:grid;grid-template-columns:8.5rem 1fr minmax(0,17rem);gap:.2rem 1rem;border-top:1px solid var(--line);padding:.55rem 0}.guests p{margin:0}.ways li.card>*{margin:0}.ways li.card form{margin-top:auto}.ways li.card p{margin-top:auto}
+.choose>.hint{display:inline-block;min-width:8rem}.tick input[type=radio]{width:1.3rem;min-height:0}
+@media(max-width:46rem){.guests li{grid-template-columns:1fr}.plot text{font-size:20px}.top{position:relative}#find{position:absolute;top:.6rem;right:clamp(1rem,4vw,2.5rem)}.numbers{grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))}}
+nav button{border-bottom:3px solid transparent;border-radius:0}

@@ -31,8 +31,9 @@ link_commands() {
   done
 }
 
-# The app itself, the door its page may knock on, the update behind that door, and the repair after a power cut.
-UNITS="$APP.service $APP-update.socket $APP-update@.service $APP-update-recover.service"
+# The app itself, the door its page may knock on, the update behind that door, the repair after a power cut,
+# and the list of Docker containers with its clock.
+UNITS="$APP.service $APP-update.socket $APP-update@.service $APP-update-recover.service $APP-docker.service $APP-docker.timer"
 unit_source() { case "$2" in "$APP.service") echo "$1/scripts/app.service" ;; *) echo "$1/packaging/systemd/${2/$APP/app}" ;; esac; }
 install_units() { # install_units RELEASE_FOLDER
   local unit from
@@ -50,6 +51,10 @@ install_units() { # install_units RELEASE_FOLDER
     systemctl enable --quiet "$APP-update-recover.service"
     systemctl enable --quiet "$APP-update.socket"
     systemctl start --no-block "$APP-update.socket"
+  fi
+  if [ -f "$1/packaging/systemd/app-docker.timer" ]; then
+    systemctl enable --quiet "$APP-docker.timer"
+    systemctl restart --no-block "$APP-docker.timer"
   fi
 }
 

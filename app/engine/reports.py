@@ -7,6 +7,7 @@ import sqlite3
 from app.checks.base import Result
 from app.contract import Item, Report
 from app.engine import history, status
+from app.web import text
 
 METRIC_EVERY = 300        # numbers from projects are kept every five minutes, so 50 of them stay small
 KEEP_CHANGES = 90 * history.DAY
@@ -17,6 +18,8 @@ KEEP_GONE, KEEP_NEWS, KEEP_FLIPS = 100, 200, 5000
 def _said(item: Item, moment: int | None, now: int) -> Result:
     if moment and item.valid_for and now > moment + item.valid_for:
         return Result("unknown", "contract.old", {"at": moment})
+    if item.key:
+        return Result(item.status, item.key, item.args)
     args = {"text": item.message, "try": item.hint}
     key = "contract.said" if item.message else {"ok": "contract.item_ok", "unknown": "contract.item_unsure"}.get(item.status, "contract.item_bad")
     return Result(item.status, key, args if item.message else {"try": item.hint},
@@ -49,7 +52,7 @@ def take(conn: sqlite3.Connection, parent, report: Report, now: int, confirm: bo
             "INSERT INTO checks (project_id, parent_id, key, type, label, affects, every, config, position) VALUES (?, ?, ?, 'reported', ?, ?, ?, ?, ?) "
             "ON CONFLICT (project_id, key) DO UPDATE SET label = excluded.label, affects = excluded.affects, every = excluded.every, "
             "config = excluded.config, position = excluded.position, gone_at = NULL",
-            (parent["project_id"], parent["id"], key, item.label, item.affects, parent["every"], config, position))
+            (parent["project_id"], parent["id"], key, item.label, item.affects or (text.t(f"{item.key}.affects") if text.has(f"{item.key}.affects") else ""), parent["every"], config, position))
         if not first and (old is None or old["gone_at"]):
             _change(conn, parent["project_id"], now, "check_new", item.label)
         check_id = conn.execute("SELECT id FROM checks WHERE project_id = ? AND key = ?", (parent["project_id"], key)).fetchone()[0]

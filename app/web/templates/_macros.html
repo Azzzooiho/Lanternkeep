@@ -5,16 +5,16 @@
 <input id="f-{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}" autocomplete="{{ auto }}"{% if hint %} aria-describedby="h-{{ name }}"{% endif %}{% if wrong == name %} aria-invalid="true" autofocus{% endif %}{% if required %} required{% endif %}></div>
 {% endmacro %}
 {# A shape and a word for every status, so colour is never needed to tell them apart. #}
-{% macro mark(status, word=True) %}<span class="mark is-{{ status }}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+{% macro mark(status, word=True, label='') %}<span class="mark is-{{ status }}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
 {%- if status == 'ok' %}<circle cx="10" cy="10" r="9"/><path d="M6 10.5l2.7 2.7L14.2 7.4"/>
 {%- elif status == 'degraded' %}<path class="s" d="M10 1.5L19 18H1z"/><path d="M10 7.5v5M10 15v.3"/>
 {%- elif status == 'down' %}<rect x="1" y="1" width="18" height="18" rx="3"/><path d="M6 6l8 8M14 6l-8 8"/>
 {%- elif status == 'paused' %}<circle class="o" cx="10" cy="10" r="8.5"/><path d="M7.8 6.5v7M12.2 6.5v7"/>
 {%- else %}<circle class="o d" cx="10" cy="10" r="8.5"/><path d="M7.7 7.8a2.4 2.4 0 1 1 3.4 2.3c-.8.4-1.1.8-1.1 1.6M10 14.5v.2"/>{% endif -%}
-</svg><span{% if not word %} class="hidden"{% endif %}>{{ t('status.' ~ status) }}</span></span>{% endmacro %}
+</svg><span{% if not word %} class="hidden"{% endif %}>{{ label or t('status.' ~ status) }}</span></span>{% endmacro %}
 {% macro other(text) %}{% if text %}<details class="card" open><summary>{{ t('file.now') }}</summary><pre>{{ text }}</pre></details>{% endif %}{% endmacro %}
 
-{% macro number(label, value, unit, high) %}<div class="number"><span class="hint">{{ label }}</span><strong>{{ amount(value) }}{% if high %} <span class="hint">{{ t('number.of', high=amount(high)) }}</span>{% endif %}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</strong>
+{% macro number(label, value, unit, high) %}<div class="number"><span class="hint">{{ label }}</span><strong>{{ amount(value) }}{% if high and not (unit == '%' and high == 100) %} <span class="hint">{{ t('number.of', high=amount(high)) }}</span>{% endif %}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</strong>
 {% if high %}<progress max="{{ high }}" value="{{ [[value, 0]|max, high]|min }}" aria-hidden="true"></progress>{% endif %}</div>{% endmacro %}
 
 {% macro incidents(found) %}<ul class="history">{% for i in found %}<li>{{ mark(i.status if not i.ended_at else 'ok', False) }}<div><a href="/incidents/{{ i.id }}"><strong>{{ i.name }}</strong></a> <span>{{ i.label }}: {{ say(i.message, i.args) }}</span>
@@ -23,3 +23,13 @@
 {% macro calm(until, lengths, slug='', own=True) %}{% if until %}<p>{{ t('calm.until', when=exact(until)) }}{% if not own %} {{ t('calm.elsewhere') }}{% endif %}</p>{% endif %}
 <form class="acts" method="post" action="/maintenance"><input type="hidden" name="slug" value="{{ slug }}">{% if until and own %}<button name="length" value="end">{{ t('calm.end') }}</button>{% else %}
 <select name="length" aria-label="{{ t('calm.length') }}">{% for l in lengths %}<option value="{{ l }}"{% if l == '1h' %} selected{% endif %}>{{ every(l) }}</option>{% endfor %}</select><button class="quiet">{{ t('calm.start') }}</button>{% endif %}</form>{% endmacro %}
+
+{% macro chart(c) %}<figure class="chart"><figcaption><strong>{{ c.title }}</strong> <span class="hint">{{ t('chart.now', value=c.now) }}</span></figcaption>
+<div class="plot" data-points="{{ c.points|tojson|forceescape }}"><svg viewBox="0 0 640 190" role="img" aria-label="{{ c.words }}">
+{% for y, label in c.across %}<path class="grid" d="M52 {{ y }}H628"/><text x="46" y="{{ y + 4 }}" text-anchor="end">{{ label }}</text>{% endfor %}
+{% for x, label in c.along %}<text x="{{ x }}" y="184" text-anchor="middle">{{ label }}</text>{% endfor %}
+{% for d in c.lines %}<path class="line" d="{{ d }}"/>{% endfor %}{% for x, y in c.dots %}<circle class="dot" cx="{{ x }}" cy="{{ y }}" r="3"/>{% endfor %}
+<g class="here" hidden><path class="cross" d="M0 10V166"/><circle class="dot" r="4.5"/></g></svg><p class="tip" hidden></p></div>
+<details><summary>{{ t('chart.table') }}</summary><div class="wide"><table><thead><tr><th>{{ t('chart.period') }}</th><th>{{ t('chart.low') }}</th><th>{{ t('chart.middle') }}</th><th>{{ t('chart.high') }}</th></tr></thead><tbody>{% for r in c.rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details></figure>{% endmacro %}
+
+{% macro months(found, key) %}{% if found %}<h3>{{ t('months.title') }}</h3><div class="wide"><table><tbody>{% for m in found %}<tr><td>{{ t('month.' ~ m.month) }} {{ m.year }}</td><td>{{ t(key, n=m.n) }}</td><td>{{ every(m.length) }}{% if m.estimate %} <span class="hint">{{ t('power.estimate') }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}{% endmacro %}

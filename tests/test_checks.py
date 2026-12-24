@@ -100,12 +100,12 @@ def test_every_word_exists():
     """Every message, setting and page text a check or template can use is in the translation file."""
     folder, missing = Path(app.__file__).parent, set()
     for path in [*folder.rglob("*.py"), *folder.rglob("*.html")]:
-        found = re.findall(r"""["'](?:web|heartbeat|check|setting|file|home|error|account|login|start)\.[a-z0-9_.]+["']""", path.read_text())
+        found = re.findall(r"""["'](?:web|heartbeat|check|port|ping|certificate|dns|service|docker|backup|exporter|ups|speed|internet|proxmox|links|setting|file|home|error|account|login|start)\.[a-z0-9_.]+["']""", path.read_text())
         found += re.findall(r"""\bt\(\s*["'][a-z_]+\.[a-z0-9_.]+["']\s*[,)]""", path.read_text())
         for key in (re.search(r"[a-z_]+\.[a-z0-9_.]+", f)[0] for f in found):
             if not text.has(key) and not key.endswith((".", ".py", ".html", ".db", ".css", ".try")):
                 missing.add(key)
     for kind in types().values():
         wanted = [f"check.{kind.name}.name", f"check.{kind.name}.about", *(f"set.{kind.name}.{s.name}" for s in kind.settings)]
-        missing |= {k for k in wanted if not text.has(k)}
-    assert not missing
+        missing |= {k for k in wanted if not text.has(k) and not text.has(f"set.any.{k.split('.')[-1]}")}
+    assert not missing - {"ups.load", "ups.model", "ups.status"}  # what a UPS calls its numbers

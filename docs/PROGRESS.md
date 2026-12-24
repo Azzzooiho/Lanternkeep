@@ -6,9 +6,9 @@
 | 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | Approved |
 | 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Approved |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Approved |
-| 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks | Not started |
+| 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks, disk prediction | Built, waiting for review |
 | 5 | The settlement, wording, wall mode | Not started |
-| 6 | Uptime, disk prediction, weekly report, friends' page | Not started |
+| 6 | Uptime, weekly report, friends' page | Not started |
 | 7 | Guided setup, read-only API, Tailscale and proxy guides, final docs | Not started |
 
 ## Approvals
@@ -37,6 +37,11 @@
 - **Against the real services:** Discord and healthchecks.io refused made-up links, as they should. ntfy.sh answered "too many
   requests" to the shared address of the work environment. **No real message has been delivered yet.**
 - **Upgrade from milestone 2:** the same account, login, projects, history and files afterwards.
+- **The homelab, only against stand-ins** (`tests/fakes.py`), whose replies follow the official source code: Proxmox 8 and 9 with their own
+  certificate, a cluster of two hosts, a UPS, a DNS server and `node_exporter`. Also a token with too many rights, a changed
+  certificate, failing disks and backups, every mix of router, internet and DNS trouble, and power cuts next to normal restarts.
+- **The Docker helper** against real Docker once, and under systemd with a stand-in for the `docker` command.
+- **Upgrade from milestone 3:** the same account, login, projects, history and files afterwards.
 - **On clean Debian 12 and 13 with systemd** (GitHub's machines), with releases signed by a throwaway key: install, install
   again, four hard kills, **Update now** through the page, a version that deletes data and doesn't start, a changed, an unsigned,
   a wrongly signed and a renamed old release, a planted link in the app's folder, a power cut in the middle of an
@@ -60,10 +65,19 @@ With milestone 2, a full minute with 30 projects takes 0.7% of one core and 92 M
 
 With milestone 3: 81 MB with 3 projects and 97 MB with 30 (highest: 98), and 0.2% and 0.5% of one core.
 
+With milestone 4, watching a Proxmox host, this server and the internet as well: 88 MB with 3 projects and 3 virtual machines, and
+102 MB with 30 of each (highest: 102). That takes 0.3% and 0.6% of one core.
+
 ## Known limits
 
+- `UNVERIFIED` on real machines: everything about Proxmox, UPSes and `node_exporter`. The steps to try it are at the end of
+  [homelab.md](homelab.md).
+- `UNVERIFIED`: the speed test against its real server, speed.cloudflare.com.
+- Without a UPS, a power cut and a crash of the host look the same. The page says so.
+- Temperature needs `node_exporter` on the Proxmox host, which is the owner's decision.
+- A separate disk for `/home`, and backup folders below `/home` or `/root`, can't be seen.
+
 - If the VM stops, only the outside watcher can tell the owner, and only after it is set up.
-- "Your internet is down" is only noticed because messages can't be sent. Real internet checks come in milestone 4.
 - Hearthkeep and Magpie can only be watched from the outside until they support the contract. The briefs for that are in
   [briefs](briefs/), and need the owner's approval first.
 - Backups stay on the same machine.
@@ -73,6 +87,7 @@ With milestone 3: 81 MB with 3 projects and 97 MB with 30 (highest: 98), and 0.2
 
 1. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
    ([signing-key.md](signing-key.md)).
-2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.4.0.
+2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.5.0.
 3. On the VM: a real test message, and a real alarm test of the outside watcher.
-4. Milestone 4. It needs to know the Proxmox version, and any other VM or app to watch.
+4. On the VM: the four tests at the end of [homelab.md](homelab.md). The Proxmox version is still unknown.
+5. Milestone 5, after the review of milestone 4.

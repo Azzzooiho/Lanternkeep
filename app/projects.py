@@ -120,7 +120,7 @@ def clean_check(given: dict, taken: set[str] = frozenset()) -> CheckDef:
             raise BadSetting("every", "setting.unknown", name="every")
         length = check.fixed_every
     else:
-        length = seconds(Setting("every", "duration", check.every, low=20, high=86400).clean(every))
+        length = seconds(Setting("every", "duration", check.every, low=20, high=check.longest).clean(every))
     return CheckDef(key, kind, label, affects, length, check.clean(given))
 
 
@@ -431,8 +431,8 @@ def drop_check(key: str):
 def approve(conn: sqlite3.Connection, project_id: int, now: int, key: str) -> None:
     """The owner agrees that this check contacts its address."""
     row = conn.execute("SELECT type, config FROM checks WHERE project_id = ? AND key = ?", (project_id, key)).fetchone()
-    target = types()[row["type"]].target(json.loads(row["config"])) if row else None
-    if target:
+    targets = types()[row["type"]].targets(json.loads(row["config"])) if row else []
+    for target in targets:
         conn.execute("INSERT OR IGNORE INTO approved_addresses VALUES (?, ?, ?, ?)", (project_id, *target, now))
 
 

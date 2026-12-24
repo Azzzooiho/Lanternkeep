@@ -165,7 +165,7 @@ def routes(app: FastAPI, c: SimpleNamespace) -> None:
     @app.get("/search.json")
     def search(conn: Db, user: User):
         found = [{"name": text.t(key), "about": "", "url": url} for key, url in (
-            ("nav.home", "/"), ("project.add", "/projects/new"), ("arrange.title", "/arrange"), ("nav.incidents", "/incidents"), ("nav.settings", "/settings"), ("alerts.title", "/settings/alerts"), ("outside.title", "/settings/outside"), ("tester.title", "/tester"),
+            ("nav.home", "/"), ("project.add", "/projects/new"), ("arrange.title", "/arrange"), ("nav.incidents", "/incidents"), ("nav.homelab", "/homelab"), ("proxmox.connect", "/homelab/proxmox"), ("nav.settings", "/settings"), ("alerts.title", "/settings/alerts"), ("outside.title", "/settings/outside"), ("tester.title", "/tester"),
             ("archive.title", "/archive"), ("two.title", "/settings/two-step"), ("activity.title", "/settings/activity"), ("nav.about", "/about"))]
         for p in conn.execute("SELECT * FROM projects ORDER BY state = 'archived', name COLLATE NOCASE").fetchall():
             url = f"/projects/{p['slug']}"

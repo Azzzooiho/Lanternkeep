@@ -19,12 +19,12 @@ from fastapi.templating import Jinja2Templates
 from app import activity, backup, contract, projects, tokens, updates
 from app import db as database
 from app.checks import types
-from app.checks.base import STATUSES, BadSetting, Setting
+from app.checks.base import STATUSES, BadSetting, CheckType, Setting, shown_target
 from app.engine import reports
 from app.config import PRODUCT_NAME, VERSION, Config
 from app.engine.checker import Checker
 from app.vault import Vault
-from app.web import about, account, auth, plug, text, trouble, view
+from app.web import about, account, auth, homelab, plug, text, trouble, view
 
 HERE = Path(__file__).parent
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -234,12 +234,17 @@ def create_app(config: Config) -> FastAPI:
 
     def check_form(request, user, status: int = 200, **more):
         kind = types().get(more.get("kind") or "") or types()["web"]
-        return page(request, "check_form.html", status, user=user, here="home", types=list(types().values()), **{**more, "kind": kind})
+        groups = [(s, [k for k in types().values() if k.section == s and not k.guided and not (more.get("new") and k.name == "contract")]) for s in ("app", "network", "machine")]
+        contacts = type(kind).target is not CheckType.target or type(kind).targets is not CheckType.targets
+        return page(request, "check_form.html", status, user=user, here="home", groups=groups, contacts=contacts,
+                    advanced=["label", "every", *(s.name for s in kind.settings if s.advanced)], **{**more, "kind": kind})
 
     @app.get("/projects/new")
     def new_project(request: Request, user: User, type: str = ""):
         if type not in types():
             return page(request, "add.html", user=user, here="home")
+        if type == "proxmox":
+            return RedirectResponse("/homelab/proxmox", 303)
         if type == "contract":
             return page(request, "smart.html", user=user, here="home", form={})
         return check_form(request, user, kind=type, new=True, form={}, action="/projects/new")
@@ -253,7 +258,7 @@ def create_app(config: Config) -> FastAPI:
             group = projects.short(Setting("group").clean(form.get("group")), "group")
             check = read_check(form, set())
             link = ""
-            if form.get("url"):  # opening the page you check is the most useful link to start with
+            if check.type == "web":  # opening the page you check is the most useful link to start with
                 link = form["url"].strip()
             slug = projects.create(config.project_dir, name, {"link": link, "group": group}, check, taken)
         except BadSetting as exc:
@@ -435,9 +440,9 @@ def create_app(config: Config) -> FastAPI:
     def approve_check(request: Request, conn: Db, user: User, slug: str, key: str, address: Annotated[str, Form()]):
         project = the_project(conn, slug)
         check = the_check(conn, project, key)
-        target = types()[check["type"]].target(json.loads(check["config"]))
+        target = shown_target(types()[check["type"]].targets(json.loads(check["config"])))
         # Approve exactly what was on the screen, not what the file says by now.
-        if target and address == f"{target[0]}:{target[1]}":
+        if target and address == target:
             projects.approve(conn, project["id"], int(time.time()), key)
             activity.note(conn, user["name"], "approve", address_of(request), name=project["name"], where=address)
             checker.look_again([check["id"]])
@@ -509,7 +514,7 @@ def create_app(config: Config) -> FastAPI:
         gaps = conn.execute("SELECT * FROM own_gaps ORDER BY id DESC LIMIT 5").fetchall()
         archived = conn.execute("SELECT count(*) FROM projects WHERE state = 'archived'").fetchone()[0]
         return page(request, "settings.html", status, user=user, here="settings", sizes=sizes, gaps=gaps, archived=archived,
-                    outside=trouble.outside.state(conn, vault, int(time.time())), memory=view.memory_mb(), folder=str(config.project_dir), watching=watching(), **more)
+                    outside=trouble.outside.state(conn, vault, int(time.time())), memory=view.memory_mb(), places=homelab.own_addresses(), port=config.port, folder=str(config.project_dir), watching=watching(), **more)
 
     @app.get("/settings")
     def settings_view(request: Request, conn: Db, user: User, saved: int = 0):
@@ -525,10 +530,11 @@ def create_app(config: Config) -> FastAPI:
         return reply
 
     common = SimpleNamespace(config=config, vault=vault, page=page, Db=Db, User=User, address=address_of, settings_page=settings_page,
-                             the_project=the_project, apply_files=apply_files, keep_token=keep_token, say_problem=say_problem, checker=checker)
+                             the_project=the_project, apply_files=apply_files, keep_token=keep_token, say_problem=say_problem, checker=checker, change_file=change_file)
     account.routes(app, common)
     about.routes(app, common)
     plug.routes(app, common)
     trouble.routes(app, common)
+    homelab.routes(app, common)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     return app

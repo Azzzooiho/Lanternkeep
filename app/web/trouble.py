@@ -49,6 +49,9 @@ def hints(conn: sqlite3.Connection, vault, now: int) -> list[dict]:
     for w in ways:
         if w["failing_since"]:
             found.append({"bad": True, "key": "hint.alerts_failing", "url": "/settings/alerts", "link": "hint.look", "name": text.t(f"channel.{w['name']}.name")})
+    last = conn.execute("SELECT * FROM power_events WHERE back_at > ? AND kind != 'restart' ORDER BY back_at DESC LIMIT 1", (now - 86400,)).fetchone()
+    if last:
+        found.append({"bad": False, "key": "hint.power", "url": "/homelab#power", "link": "hint.look"})
     watcher = outside.state(conn, vault, now)
     if not watcher["set"]:
         found.append({"bad": False, "key": "hint.no_outside", "url": "/settings/outside", "link": "hint.set_up"})

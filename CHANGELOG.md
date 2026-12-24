@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.5.0]
+
+- **Homelab page:** machines, internet and power in one place, with simple charts.
+- **Proxmox:** the host, its virtual machines, storage, disk health and backups. It uses a token that can only look, and refuses any other.
+- **This server and other Linux machines:** processor, memory, disks, temperature and failed services. Says when a disk will be full, but only after two weeks of steady growth.
+- **Internet:** records drops, delay and data loss, and tells a broken router, connection and DNS apart. Speed tests are off until you turn them on.
+- **Power cuts:** estimated without a UPS, exact with one, with monthly totals and a list of what came back.
+- **New checks:** port, ping, HTTPS certificate, DNS name, service, Docker container and backup age.
+- **Links between projects** are suggested, so one fault gives one message.
+- **Open this page on another device:** addresses to copy, under Settings.
+
 ## [0.4.0]
 
 - **Problems:** failures that belong together become one problem, with the likely cause, a timeline and room for your own notes.

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.checks import types
+from app.checks.base import shown_target
 from app.engine import incidents
 from app.engine.status import ORDER, Shown, shown, worst
 
@@ -29,6 +30,7 @@ class CheckView:
     level: str = ""
     report: dict | None = None                                   # version, summary and links, if it describes itself
     metrics: list[sqlite3.Row] = field(default_factory=list)
+    has_charts: bool = False
     parts: list[CheckView] = field(default_factory=list)         # what the project itself reported
 
 
@@ -56,15 +58,15 @@ def checks_of(conn: sqlite3.Connection, project: sqlite3.Row, now: int) -> list[
     """The checks of a project, with what it reported about itself below the check that asked."""
     found, by_id = [], {}
     for r in conn.execute(
-            "SELECT c.*, s.status, s.since, s.last_run, s.last_good, s.message, s.args, s.detail, s.streak, l.check_id AS link, t.check_id AS token "
+            "SELECT c.*, s.status, s.since, s.last_run, s.last_good, s.message, s.args, s.detail, s.streak, l.check_id AS link, t.check_id AS token, "
+            "(SELECT min(id) FROM series WHERE check_id = c.id) AS charts "
             "FROM checks c LEFT JOIN check_state s ON s.check_id = c.id LEFT JOIN push_links l ON l.check_id = c.id "
             "LEFT JOIN tokens t ON t.check_id = c.id "
             "WHERE c.project_id = ? AND c.gone_at IS NULL ORDER BY c.parent_id IS NOT NULL, c.position, c.id", (project["id"],)).fetchall():
         kind, config = types().get(r["type"]), json.loads(r["config"])
-        target = kind.target(config) if kind else None
         one = CheckView(r["key"], r["type"], r["label"], r["affects"], r["every"], shown(r, now, r["every"]),
-                        f"{target[0]}:{target[1]}" if target else "", r["link"] is not None, bool(kind and kind.takes_token), r["token"] is not None,
-                        config.get("level") or "")
+                        shown_target(kind.targets(config)) if kind else "", r["link"] is not None, bool(kind and kind.takes_token), r["token"] is not None,
+                        config.get("level") or "", has_charts=r["charts"] is not None)
         by_id[r["id"]] = one
         if r["parent_id"] is None:
             found.append(one)

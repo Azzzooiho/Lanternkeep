@@ -65,6 +65,7 @@ class Contract(CheckType):
         Setting("any_certificate", "yes", False, advanced=True),
     )
     takes_token = True
+    reports = True
     limit = 10
 
     def target(self, config: dict) -> tuple[str, int]:

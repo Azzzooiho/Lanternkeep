@@ -14,6 +14,7 @@ from app import alerts, db, outside, projects, tokens
 from app.checks import types
 from app.checks.base import Context, Result
 from app.engine import history, incidents, reports, status
+from app.homelab import machine, power
 from app.vault import Vault
 
 log = logging.getLogger("app.checker")
@@ -24,9 +25,11 @@ FILES_EVERY = 20
 THINK_EVERY = 2     # seconds between looks at what the results mean
 
 
-def note_time(conn: sqlite3.Connection, now: int, starting: bool = False) -> None:
+def note_time(conn: sqlite3.Connection, now: int, starting: bool = False, booted_at: int = 0) -> None:
     """Notice what happened to time since the last sign of life: not running, asleep, or a corrected clock."""
     last = int(db.setting(conn, "alive_at", "0"))
+    if starting and last and last < booted_at <= now:
+        power.restarted(conn, last, booted_at, now, clean=db.setting(conn, "stopped") == "1")
     if last and now < last - 5:
         turned_back(conn, now)
     elif last and (now - last > GAP or starting and db.setting(conn, "stopped") == "1" and now > last):
@@ -41,7 +44,7 @@ def turned_back(conn: sqlite3.Connection, now: int) -> None:
     with db.transaction(conn):
         for table, column in (("check_state", "since"), ("check_state", "last_run"), ("check_state", "last_good"),
                               ("status_changes", "at"), ("push_links", "last_at"), ("reports", "at"), ("project_changes", "at"), ("own_gaps", "started_at"), ("own_gaps", "ended_at"),
-                              *incidents.moments()):
+                              *incidents.moments(), *power.MOMENTS):
             conn.execute(f"UPDATE {table} SET {column} = ? WHERE {column} > ?", (now, now))
         conn.execute("UPDATE maintenance SET ends_at = ? + ends_at - started_at, started_at = ? WHERE started_at > ?", (now, now, now))
         conn.execute("DELETE FROM points WHERE at > ?", (now,))
@@ -117,7 +120,7 @@ class Checker:
         limit = asyncio.Semaphore(AT_ONCE)
         conn = self._open()
         try:
-            note_time(conn, int(self._clock()), starting)
+            note_time(conn, int(self._clock()), starting, machine.booted_at())
             alive_at = files_at = tidy_at = self._mono()
             chores_at, busy = self._mono() + 60, None
             projects.sync(conn, self._folder, int(self._clock()))
@@ -241,9 +244,11 @@ class Checker:
                     return  # it was changed or paused meanwhile, so this answer is about something else
                 settled = status.settle(conn, row["id"], result, now, check.confirm)
                 history.record(conn, row["id"], now, result.measurements)
+                if result.facts:
+                    power.learn(conn, result.facts, now)
                 if result.report:
                     retry = reports.take(conn, row, result.report, now)
-                elif check.takes_token:  # it asked for a report and got none
+                elif check.reports:  # it asked for a report and got none
                     retry = reports.silence(conn, row, now)
                 else:
                     retry = False
@@ -261,14 +266,15 @@ async def run_check(conn: sqlite3.Connection, row, now: int, vault: Vault | None
     try:
         check, config = types()[row["type"]], json.loads(row["config"])
         target = check.target(config)
-        if not projects.is_approved(conn, row["project_id"], target):
-            return Result("unknown", "check.not_approved", {"host": target[0], "port": target[1]})
+        for one in check.targets(config):
+            if not projects.is_approved(conn, row["project_id"], one):
+                return Result("unknown", "check.not_approved")
         link = conn.execute("SELECT last_at, last_status FROM push_links WHERE check_id = ?", (row["id"],)).fetchone()
         gaps = conn.execute("SELECT started_at, ended_at FROM own_gaps WHERE ended_at >= ?",
                             (link["last_at"],)).fetchall() if link and link["last_at"] else []
         token, lost = tokens.get(conn, vault, row["id"], target) if check.takes_token and vault else ("", False)
         context = Context(now, {"at": link["last_at"], "status": link["last_status"]} if link else None,
-                          [tuple(g) for g in gaps], token, lost)
+                          [tuple(g) for g in gaps], token, lost, lambda key, length: history.past(conn, row["id"], key, now, length))
         async with asyncio.timeout(check.limit):
             return await check.run(config, context)
     except TimeoutError:

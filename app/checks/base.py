@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from app.contract import Report
@@ -105,6 +105,7 @@ class Result:
     measurements: dict[str, tuple[float, str]] = field(default_factory=dict)  # key: (value, unit)
     good_at: int | None = None                  # when it was last known good, if that isn't "now"
     report: Report | None = None                # what the project says about itself, if this check asks for that
+    facts: dict = field(default_factory=dict)   # for the power log: when a machine started, or whether a UPS runs on its battery
 
 
 @dataclass(frozen=True)
@@ -115,15 +116,20 @@ class Context:
     gaps: list[tuple[int, int]] = ()            # when nobody was watching since that call: start and end
     token: str = ""                             # the project's password for its status page, if it has one
     token_lost: bool = False                    # there is one, but it can't be used here
+    past: Callable[[str, int], list[tuple[int, float]]] = lambda key, length: []  # own measurements of the last so many seconds
 
 
 class CheckType:
     name = ""
     settings: tuple[Setting, ...] = ()
     every = "1m"                                # how often, unless the owner chooses
+    longest = 86400                             # seconds between two checks, at most
     fixed_every: int | None = None              # set when the owner has nothing to choose
     confirm = True                              # try twice before believing a change
     takes_token = False                         # whether the owner can give it a token
+    reports = False                             # whether it normally comes back with a report
+    guided = False                              # set up on a page of its own, so not offered in the plain list
+    section = "app"                             # where it stands on the page to add something: app, machine or network
     limit = 20                                  # seconds after which it is cut off, whatever it is doing
 
     def clean(self, given: dict) -> dict:
@@ -137,5 +143,29 @@ class CheckType:
         """The address it contacts, which the owner must have approved."""
         return None
 
+    def targets(self, config: dict) -> list[tuple[str, int]]:
+        """All addresses it contacts. Port 0 stands for a ping."""
+        one = self.target(config)
+        return [one] if one else []
+
     async def run(self, config: dict, context: Context) -> Result:
         raise NotImplementedError
+
+
+def shown_target(targets: list[tuple[str, int]]) -> str:
+    """Addresses as the owner sees and approves them."""
+    return ", ".join(f"{host}:{port}" if port else host for host, port in targets)
+
+
+HOST = r"[A-Za-z0-9_]([A-Za-z0-9_.-]{0,251}[A-Za-z0-9_])?|[0-9A-Fa-f:.]{2,45}"
+
+
+@dataclass(frozen=True)
+class HostSetting(Setting):
+    """A name or IP address, without http:// or a port."""
+
+    def clean(self, value: Any) -> Any:
+        value = super().clean(value)
+        if value and not re.fullmatch(HOST, value):
+            raise BadSetting(self.name, "setting.host")
+        return value.lower()

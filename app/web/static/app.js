@@ -69,3 +69,32 @@ if (box && find) {
   });
   box.addEventListener('click', e => { if (e.target === box || e.target.closest('a')) box.close(); });
 }
+
+/* Copy buttons. Without https a browser has no clipboard, so select the text as a second best. */
+for (const b of document.querySelectorAll('[data-copy]')) {
+  b.hidden = false;
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = b.dataset.done; }
+    catch {
+      const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r);
+      if (document.execCommand('copy')) b.textContent = b.dataset.done;
+    }
+  });
+}
+
+/* Charts: point at a moment to read its value. The table below each chart has the numbers too. */
+const reading = e => {
+  const plot = e.target.closest?.('.plot'); if (!plot) return;
+  const points = plot.points ??= JSON.parse(plot.dataset.points), svg = plot.querySelector('svg'), here = plot.querySelector('.here'), tip = plot.querySelector('.tip');
+  const box = svg.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * 640;
+  const p = points.reduce((a, b) => Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a);
+  here.removeAttribute('hidden'); here.querySelector('path').setAttribute('transform', `translate(${p[0]})`);
+  const dot = here.querySelector('circle'); dot.setAttribute('cx', p[0]); dot.setAttribute('cy', p[1]);
+  tip.hidden = false; tip.textContent = `${p[3]} · ${p[2]}`;
+  tip.style.left = `${Math.min(Math.max(p[0] / 640 * box.width - tip.offsetWidth / 2, 0), box.width - tip.offsetWidth)}px`;
+};
+document.addEventListener('pointermove', reading); document.addEventListener('pointerdown', reading);
+document.addEventListener('pointerout', e => {
+  const plot = e.target.closest?.('.plot');
+  if (plot && !plot.contains(e.relatedTarget)) { plot.querySelector('.here').setAttribute('hidden', ''); plot.querySelector('.tip').hidden = true; }
+});

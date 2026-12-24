@@ -5,7 +5,7 @@ Pure reading: no network, no database, no wording. Problems are locale keys with
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 PATH = "/.well-known/homelab-status.json"
 MOST_BYTES = 64 * 1024
@@ -41,6 +41,8 @@ class Item:
     checked_at: int | None = None
     valid_for: int | None = None
     level: str = ""
+    key: str = ""                  # for our own checks: a locale key instead of a message, with its values
+    args: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,17 @@ def record(conn: sqlite3.Connection, check_id: int, now: int, measurements: dict
                      (now, value, check_id, key))
 
 
+def past(conn: sqlite3.Connection, check_id: int, key: str, now: int, length: int) -> list[tuple[int, float]]:
+    """Moments and values of one measurement, oldest first. Hourly averages for more than two days."""
+    if length <= KEEP_POINTS:
+        rows = conn.execute("SELECT p.at, p.value FROM points p JOIN series s ON s.id = p.series_id WHERE s.check_id = ? AND s.key = ? AND p.at > ? ORDER BY p.at",
+                            (check_id, key, now - length))
+    else:
+        rows = conn.execute("SELECT p.at, p.total / p.n FROM points_hour p JOIN series s ON s.id = p.series_id WHERE s.check_id = ? AND s.key = ? AND p.at > ? ORDER BY p.at",
+                            (check_id, key, now - length))
+    return [tuple(r) for r in rows]
+
+
 def tidy(conn: sqlite3.Connection, now: int) -> None:
     """Summarise finished hours and days, then drop what is too old. Safe to repeat, and to be cut off."""
     hour, day = now - now % HOUR, now - now % DAY
