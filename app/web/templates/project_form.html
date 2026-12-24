@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('project.edit') }}{% endblock %}
+{% block body %}<h1>{{ t('project.edit_title', name=project.name) }}</h1>{{ m.problem(problem) }}{{ m.other(other) }}
+<form method="post" class="form"><input type="hidden" name="seen" value="{{ seen }}">
+{{ m.field('name', t('set.project'), value=form.name, wrong=wrong, required=True) }}
+{{ m.field('description', t('set.description'), value=form.description, wrong=wrong) }}
+{{ m.field('link', t('set.link'), value=form.link, hint=t('set.link.hint'), wrong=wrong) }}
+{{ m.field('group', t('set.group'), value=form.group, hint=t('set.group.hint'), wrong=wrong) }}
+<div class="acts"><button>{{ t('form.save') }}</button><a class="button quiet" href="/projects/{{ project.slug }}">{{ t('form.cancel') }}</a></div></form>{% endblock %}

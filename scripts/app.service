@@ -1,0 +1,41 @@
+[Unit]
+Description=@APP@ homelab monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@APP@
+Group=@APP@
+Environment=APP_ENV_FILE=/var/lib/@APP@/.env
+Environment=APP_DATA_DIR=/var/lib/@APP@
+WorkingDirectory=/var/lib/@APP@
+ExecStart=/opt/@APP@/current/venv/bin/python -P -m app serve
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# Small, capped, and one of the last programs to go when a game server uses up the memory.
+MemoryMax=250M
+CPUQuota=50%
+TasksMax=100
+OOMScoreAdjust=-500
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/@APP@
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

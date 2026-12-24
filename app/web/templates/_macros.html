@@ -1,0 +1,15 @@
+{% macro problem(words) %}{% if words %}<p class="note bad" role="alert">{{ words }}</p>{% endif %}{% endmacro %}
+{% macro field(name, label, type='text', value='', auto='off', hint='', wrong='', required=False) %}
+<div class="field"><label for="f-{{ name }}">{{ label }}</label>
+{% if hint %}<p class="hint" id="h-{{ name }}">{{ hint }}</p>{% endif %}
+<input id="f-{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}" autocomplete="{{ auto }}"{% if hint %} aria-describedby="h-{{ name }}"{% endif %}{% if wrong == name %} aria-invalid="true" autofocus{% endif %}{% if required %} required{% endif %}></div>
+{% endmacro %}
+{# A shape and a word for every status, so colour is never needed to tell them apart. #}
+{% macro mark(status, word=True) %}<span class="mark is-{{ status }}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+{%- if status == 'ok' %}<circle cx="10" cy="10" r="9"/><path d="M6 10.5l2.7 2.7L14.2 7.4"/>
+{%- elif status == 'degraded' %}<path class="s" d="M10 1.5L19 18H1z"/><path d="M10 7.5v5M10 15v.3"/>
+{%- elif status == 'down' %}<rect x="1" y="1" width="18" height="18" rx="3"/><path d="M6 6l8 8M14 6l-8 8"/>
+{%- elif status == 'paused' %}<circle class="o" cx="10" cy="10" r="8.5"/><path d="M7.8 6.5v7M12.2 6.5v7"/>
+{%- else %}<circle class="o d" cx="10" cy="10" r="8.5"/><path d="M7.7 7.8a2.4 2.4 0 1 1 3.4 2.3c-.8.4-1.1.8-1.1 1.6M10 14.5v.2"/>{% endif -%}
+</svg><span{% if not word %} class="hidden"{% endif %}>{{ t('status.' ~ status) }}</span></span>{% endmacro %}
+{% macro other(text) %}{% if text %}<details class="card" open><summary>{{ t('file.now') }}</summary><pre>{{ text }}</pre></details>{% endif %}{% endmacro %}

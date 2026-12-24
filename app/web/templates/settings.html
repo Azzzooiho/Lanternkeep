@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ t('nav.settings') }}{% endblock %}
+{% block body %}<h1>{{ t('nav.settings') }}</h1>{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}{{ m.problem(problem) }}
+<section><h2>{{ t('look.title') }}</h2><form class="acts" method="post" action="/settings/look">{% for l in ('auto', 'light', 'dark') %}<button name="look" value="{{ l }}" class="{{ 'quiet' if (look or 'auto') != l }}" aria-pressed="{{ 'true' if (look or 'auto') == l else 'false' }}">{{ t('look.' ~ l) }}</button>{% endfor %}</form></section>
+<section><h2>{{ t('archive.title') }}</h2><p><a href="/archive">{{ t('archive.see', n=archived) }}</a></p></section>
+<section><h2>{{ t('account.change') }}</h2><p>{{ t('account.change_note') }}</p><form method="post" action="/settings/password" class="form">
+<input type="hidden" name="username" value="{{ user.name }}" autocomplete="username">
+{{ m.field('current', t('account.current'), 'password', auto='current-password', required=True) }}{{ m.field('password', t('account.new'), 'password', auto='new-password', hint=t('account.hint', n=10), required=True) }}{{ m.field('again', t('account.again'), 'password', auto='new-password', required=True) }}
+<button>{{ t('account.change') }}</button></form><form method="post" action="/logout"><button class="quiet">{{ t('account.logout') }}</button></form></section>
+<section><h2>{{ t('own.title') }}</h2><p class="note">{{ t('own.warning') }}</p><dl>
+<dt>{{ t('own.checker') }}</dt><dd>{{ t('own.running' if watching else 'own.stopped') }}</dd>
+<dt>{{ t('own.version') }}</dt><dd>{{ version }}</dd>{% if memory %}<dt>{{ t('own.memory') }}</dt><dd>{{ memory }} MB</dd>{% endif %}
+<dt>{{ t('own.database') }}</dt><dd>{{ '%.1f' % sizes.database }} MB</dd><dt>{{ t('own.backups') }}</dt><dd>{{ '%.1f' % sizes.backups }} MB</dd>
+<dt>{{ t('own.files') }}</dt><dd><code>{{ folder }}</code></dd></dl>
+{% if gaps %}<h3>{{ t('own.gaps') }}</h3><ul class="history">{% for g in gaps %}<li>{{ t('gap.' ~ g.cause) }} <span class="hint">{{ exact(g.started_at) }}{% if g.ended_at > g.started_at %} ({{ every(g.ended_at - g.started_at) }}){% endif %}</span></li>{% endfor %}</ul>{% endif %}</section>{% endblock %}

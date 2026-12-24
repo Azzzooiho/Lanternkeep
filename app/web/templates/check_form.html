@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% set title = t('project.add') if new else t('check.change', name=check.label) if check else t('check.add_to', name=project.name) %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}<h1>{{ title }}</h1>{{ m.problem(problem) }}{{ m.other(other) }}
+{% if not check %}<p class="choose">{{ t('check.which') }}{% for k in types %} <a href="?type={{ k.name }}"{% if k.name == kind.name %} aria-current="true"{% endif %}>{{ t('check.' ~ k.name ~ '.name') }}</a>{% endfor %}</p>{% endif %}
+<p>{{ t('check.' ~ kind.name ~ '.about') }}</p>
+<form method="post" action="{{ action }}" class="form"><input type="hidden" name="type" value="{{ kind.name }}"><input type="hidden" name="seen" value="{{ seen or '' }}">
+{% if new %}{{ m.field('name', t('set.project'), value=form.name or '', wrong=wrong, required=True) }}{{ m.field('group', t('set.group'), value=form.group or '', hint=t('set.group.hint'), wrong=wrong) }}{% endif %}
+{% macro setting(s) %}{% set key = 'set.' ~ kind.name ~ '.' ~ s.name %}{% set hint = t(key ~ '.hint') if has(key ~ '.hint') else '' %}
+{% if s.kind == 'yes' %}<label class="tick"><input type="checkbox" name="{{ s.name }}"{% if form.get(s.name) == 'on' %} checked{% endif %}> {{ t(key) }}</label>{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+{% else %}{{ m.field(s.name, t(key), value=form.get(s.name, s.default), hint=hint, wrong=wrong, required=s.required) }}{% endif %}{% endmacro %}
+{% for s in kind.settings if not s.advanced %}{{ setting(s) }}{% endfor %}
+{{ m.field('affects', t('set.affects'), value=form.affects or '', hint=t('set.affects.hint'), wrong=wrong) }}
+<details{% if wrong and wrong not in ('name', 'group', 'affects', 'url', 'text', 'period', 'grace') %} open{% endif %}><summary>{{ t('form.advanced') }}</summary>
+{{ m.field('label', t('set.label'), value=form.label or '', hint=t('set.label.hint'), wrong=wrong) }}
+{% if not kind.fixed_every %}{{ m.field('every', t('set.every'), value=form.every or kind.every, hint=t('set.every.hint'), wrong=wrong) }}{% endif %}
+{% for s in kind.settings if s.advanced %}{{ setting(s) }}{% endfor %}</details>
+{% if kind.name == 'web' %}<p class="hint">{{ t('form.approve') }}</p>{% endif %}
+<div class="acts"><button>{{ t('form.save') }}</button><a class="button quiet" href="{{ '/projects/' ~ project.slug if project else '/' }}">{{ t('form.cancel') }}</a></div></form>
+{% if check %}<form method="post" action="{{ action }}/remove"><details><summary>{{ t('check.remove') }}</summary><p>{{ t('check.remove_body') }}</p><button class="danger">{{ t('check.remove') }}</button></details></form>{% endif %}{% endblock %}
