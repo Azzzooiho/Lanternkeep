@@ -2,7 +2,9 @@
 <p class="state">{{ m.mark(state) }}{% if project.state == 'paused' %} {{ t('project.paused') }}{% elif project.state == 'archived' %} {{ t('project.archived') }}{% endif %}</p>
 {% if not checks and not problem %}<p>{{ t('project.no_checks') }}</p>{% endif %}
 {% for title, them in (('needs.on', needs[0]), ('needs.by', needs[1])) if them %}<p class="needs"><span class="hint">{{ t(title) }}</span> {% for n in them %}<span>{% if n.there %}<a href="/projects/{{ n.slug }}">{{ n.name }}</a>{% else %}{{ n.name }}{% endif %} {% if n.status %}{{ m.mark(n.status) }}{% else %}<span class="hint">({{ t('needs.gone') }})</span>{% endif %}</span>{% endfor %}</p>{% endfor %}
-{% set trouble = needs[0]|selectattr('status', 'in', ('down', 'degraded'))|list %}{% if trouble and state in ('down', 'degraded', 'unknown') %}<p class="note">{{ t('needs.likely', name=trouble[0].name) }}</p>{% endif %}
+{% if calm %}<p class="note">{{ t('calm.until', when=exact(calm)) }}</p>{% endif %}
+{% for i in incidents[0] %}<p class="note bad"><a href="/incidents/{{ i.id }}">{{ t('incidents.open_here') }}</a>{% if cause %} {{ t('home.because', name=cause) }}{% endif %}</p>{% endfor %}
+{% set trouble = needs[0]|selectattr('status', 'in', ('down', 'degraded'))|list %}{% if trouble and not cause and state in ('down', 'degraded', 'unknown') %}<p class="note">{{ t('needs.likely', name=trouble[0].name) }}</p>{% endif %}
 {% for c in checks %}{% set s = c.state %}<section class="card check-card" id="c-{{ c.key }}">
 <div class="head"><h2>{{ c.label }}</h2>{% if project.state == 'active' %}{{ m.mark(s.status) }}{% endif %}</div>
 {% if project.state == 'active' %}

@@ -11,7 +11,9 @@
 <p>{{ t('link.how') }}</p><pre>curl -fsS -m 10 --retry 3 -X POST "{{ link }}"</pre><p class="hint">{{ t('link.failed') }}</p><pre>curl -fsS -m 10 --retry 3 -X POST "{{ link }}?status=down"</pre></section>{% endif %}
 <div id="live" hx-get="/projects/{{ project.slug }}/live" hx-trigger="tick from:body" hx-swap="innerHTML">{% include "_checks.html" %}</div>
 {% if project.state != 'archived' %}<p><a class="button" href="/projects/{{ project.slug }}/checks/new">{{ t('check.add') }}</a></p>{% endif %}
+{% if incidents[1] %}<section><h2>{{ t('incidents.recent') }}</h2>{{ m.incidents(incidents[1]) }}</section>{% endif %}
 {% if versions %}<section><h2>{{ t('versions.title') }}</h2><p class="hint">{{ t('versions.about') }}</p>{% for v in versions %}<details class="card"><summary>{{ t('versions.before', when=exact(v.at), who=v.who) }}</summary><pre>{{ v.text }}</pre><form method="post" action="/projects/{{ project.slug }}/versions/{{ v.id }}"><button class="quiet">{{ t('versions.back') }}</button></form></details>{% endfor %}</section>{% endif %}
+{% if project.state == 'active' %}<section><h2>{{ t('calm.title') }}</h2><p class="hint">{{ t('calm.about_one') }}</p>{{ m.calm(calm, lengths, project.slug, calm_own) }}</section>{% endif %}
 <section><h2>{{ t('project.manage') }}</h2><p class="hint">{{ t('project.file', name=file_name) }}</p><form class="acts" method="post" action="/projects/{{ project.slug }}/state">
 {% if project.state == 'active' %}<button class="quiet" name="state" value="paused">{{ t('project.pause') }}</button><button class="quiet" name="state" value="archived">{{ t('project.archive') }}</button>
 {% else %}<button name="state" value="active">{{ t('project.resume') }}</button>{% if project.state == 'paused' %}<button class="quiet" name="state" value="archived">{{ t('project.archive') }}</button>{% endif %}{% endif %}</form></section>

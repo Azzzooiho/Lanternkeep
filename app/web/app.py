@@ -24,7 +24,7 @@ from app.engine import reports
 from app.config import PRODUCT_NAME, VERSION, Config
 from app.engine.checker import Checker
 from app.vault import Vault
-from app.web import about, account, auth, plug, text, view
+from app.web import about, account, auth, plug, text, trouble, view
 
 HERE = Path(__file__).parent
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -178,8 +178,10 @@ def create_app(config: Config) -> FastAPI:
         now = int(time.time())
         sort = sort if sort in view.SORTS else "status"
         found = view.overview(conn, now, sort)
+        causes, calm = view.causes(conn), view.calm(conn, now)
         return page(request, template, user=user, here="home", projects=found, sort=sort, sorts=view.SORTS,
-                    headline=view.headline(found, watching()), misnamed=projects.misnamed(config.project_dir))
+                    headline=view.headline(found, watching(), causes, set(calm)), causes=causes, calm=calm,
+                    hints=trouble.hints(conn, vault, now) if found else [], misnamed=projects.misnamed(config.project_dir))
 
     @app.get("/")
     def home(request: Request, conn: Db, user: User, sort: str = "status"):
@@ -268,6 +270,8 @@ def create_app(config: Config) -> FastAPI:
                     state=view.project_status(project, checks), problem=text.problem_with(json.loads(project["problem"])) if project["problem"] else "",
                     changes=view.recent_changes(conn, project["id"]), now=now, types=list(types().values()),
                     needs=view.needs_of(conn, project, now), news=view.came_and_went(conn, project["id"], now),
+                    calm=view.calm(conn, now).get(project["id"]), calm_own=trouble.maintenance(conn, now, project["id"]) is not None, lengths=list(trouble.LENGTHS),
+                    incidents=trouble.problems(conn, project["id"], 5), cause=view.causes(conn).get(project["id"]),
                     link_out=view.ProjectView(project, "", checks).link, versions=plug.versions(conn, slug) if not more.get("live") else [],
                     file_name=f"{slug}.toml", file_gone=not project["file_hash"], **more)
 
@@ -304,7 +308,7 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/projects/{slug}/edit")
     def edit_project(request: Request, conn: Db, user: User, slug: str):
         project = the_project(conn, slug)
-        form = {"name": project["name"], "description": project["description"], "link": project["link"], "group": project["grp"]}
+        form = {"name": project["name"], "description": project["description"], "link": project["link"], "group": project["grp"], "alerts": project["alerts"]}
         chosen = [r[0] for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ?", (project["id"],))]
         return project_form(request, conn, user, project, form=form, chosen=chosen, seen=project["file_hash"])
 
@@ -323,6 +327,7 @@ def create_app(config: Config) -> FastAPI:
         chosen += [r[0] for r in conn.execute("SELECT needs FROM dependencies WHERE project_id = ?", (project["id"],)) if r[0] not in shown]
         try:
             values = {f.name: projects.short(f.clean(form.get(f.name, "").strip()), f.name) for f in projects.FIELDS}
+            values["alerts"] = projects.clean_alerts(form.get("alerts", ""))
             values["depends_on"] = projects.clean_needs(chosen, slug)
             if other := projects.would_circle(conn, slug, chosen):
                 raise BadSetting("depends_on", "setting.circle", name=the_project(conn, other)["name"])
@@ -504,7 +509,7 @@ def create_app(config: Config) -> FastAPI:
         gaps = conn.execute("SELECT * FROM own_gaps ORDER BY id DESC LIMIT 5").fetchall()
         archived = conn.execute("SELECT count(*) FROM projects WHERE state = 'archived'").fetchone()[0]
         return page(request, "settings.html", status, user=user, here="settings", sizes=sizes, gaps=gaps, archived=archived,
-                    memory=view.memory_mb(), folder=str(config.project_dir), watching=watching(), **more)
+                    outside=trouble.outside.state(conn, vault, int(time.time())), memory=view.memory_mb(), folder=str(config.project_dir), watching=watching(), **more)
 
     @app.get("/settings")
     def settings_view(request: Request, conn: Db, user: User, saved: int = 0):
@@ -524,5 +529,6 @@ def create_app(config: Config) -> FastAPI:
     account.routes(app, common)
     about.routes(app, common)
     plug.routes(app, common)
+    trouble.routes(app, common)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     return app

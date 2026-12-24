@@ -16,3 +16,10 @@
 
 {% macro number(label, value, unit, high) %}<div class="number"><span class="hint">{{ label }}</span><strong>{{ amount(value) }}{% if high %} <span class="hint">{{ t('number.of', high=amount(high)) }}</span>{% endif %}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</strong>
 {% if high %}<progress max="{{ high }}" value="{{ [[value, 0]|max, high]|min }}" aria-hidden="true"></progress>{% endif %}</div>{% endmacro %}
+
+{% macro incidents(found) %}<ul class="history">{% for i in found %}<li>{{ mark(i.status if not i.ended_at else 'ok', False) }}<div><a href="/incidents/{{ i.id }}"><strong>{{ i.name }}</strong></a> <span>{{ i.label }}: {{ say(i.message, i.args) }}</span>
+{% if i.others %}<p>{{ t('incidents.others', names=i.others|join(', ')) }}</p>{% endif %}<p class="hint">{{ exact(i.started_at) }} · {{ t('incidents.lasted' if i.ended_at else 'incidents.going', span=every(i.lasted)) }} · {{ t('level.' ~ i.level) }}</p></div></li>{% endfor %}</ul>{% endmacro %}
+
+{% macro calm(until, lengths, slug='', own=True) %}{% if until %}<p>{{ t('calm.until', when=exact(until)) }}{% if not own %} {{ t('calm.elsewhere') }}{% endif %}</p>{% endif %}
+<form class="acts" method="post" action="/maintenance"><input type="hidden" name="slug" value="{{ slug }}">{% if until and own %}<button name="length" value="end">{{ t('calm.end') }}</button>{% else %}
+<select name="length" aria-label="{{ t('calm.length') }}">{% for l in lengths %}<option value="{{ l }}"{% if l == '1h' %} selected{% endif %}>{{ every(l) }}</option>{% endfor %}</select><button class="quiet">{{ t('calm.start') }}</button>{% endif %}</form>{% endmacro %}

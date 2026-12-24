@@ -22,6 +22,7 @@ from app.engine import status
 
 SLUG = re.compile(r"(?!new$)[a-z0-9][a-z0-9-]{0,39}")
 STATES = ("active", "paused", "archived")
+ALERTS = ("", "urgent", "minor", "off")
 MOST_BYTES, MOST_CHECKS = 64 * 1024, 50
 FIELDS = (Setting("name", required=True), Setting("description"), Setting("link", "url"), Setting("group"))
 lengths = {"name": 60, "group": 40, "label": 80}
@@ -63,6 +64,7 @@ class ProjectDef:
     state: str
     checks: list[CheckDef] = field(default_factory=list)
     needs: list[str] = field(default_factory=list)
+    alerts: str = ""
 
 
 def digest(raw: bytes) -> str:
@@ -130,6 +132,12 @@ def clean_needs(given, slug: str) -> list[str]:
     return list(dict.fromkeys(given))
 
 
+def clean_alerts(given) -> str:
+    if given not in ALERTS:
+        raise BadSetting("alerts", "setting.alerts")
+    return given
+
+
 def parse(slug: str, raw: bytes) -> ProjectDef:
     if len(raw) > MOST_BYTES:
         raise FileProblem("file.too_big")
@@ -154,6 +162,7 @@ def parse(slug: str, raw: bytes) -> ProjectDef:
         if state not in STATES:
             raise BadSetting("state", "setting.state")
         needs = clean_needs(data.pop("depends_on", []), slug)
+        alerts = clean_alerts(data.pop("alerts", ""))
         for name in data:
             raise BadSetting(name, "setting.unknown", name=name)
     except BadSetting as exc:
@@ -164,7 +173,7 @@ def parse(slug: str, raw: bytes) -> ProjectDef:
             found.append(clean_check(given, {c.key for c in found}))
         except BadSetting as exc:
             raise explain(exc, block) from None
-    return ProjectDef(slug, state=state, checks=found, needs=needs, **values)
+    return ProjectDef(slug, state=state, checks=found, needs=needs, alerts=alerts, **values)
 
 
 # --- files to database ------------------------------------------------------------------------------
@@ -226,11 +235,11 @@ def _stop_checks(conn: sqlite3.Connection, project_id: int, now: int) -> None:
 def _store(conn: sqlite3.Connection, wanted: ProjectDef, file_hash: str, now: int) -> None:
     old = conn.execute("SELECT state FROM projects WHERE slug = ?", (wanted.slug,)).fetchone()
     conn.execute(
-        "INSERT INTO projects (slug, name, description, link, grp, state, file_hash, added_at, position) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM projects)) "
+        "INSERT INTO projects (slug, name, description, link, grp, state, alerts, file_hash, added_at, position) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM projects)) "
         "ON CONFLICT (slug) DO UPDATE SET name = excluded.name, description = excluded.description, link = excluded.link, "
-        "grp = excluded.grp, state = excluded.state, file_hash = excluded.file_hash, problem = ''",
-        (wanted.slug, wanted.name, wanted.description, wanted.link, wanted.group, wanted.state, file_hash, now))
+        "grp = excluded.grp, state = excluded.state, alerts = excluded.alerts, file_hash = excluded.file_hash, problem = ''",
+        (wanted.slug, wanted.name, wanted.description, wanted.link, wanted.group, wanted.state, wanted.alerts, file_hash, now))
     project_id = conn.execute("SELECT id FROM projects WHERE slug = ?", (wanted.slug,)).fetchone()[0]
     conn.execute("DELETE FROM dependencies WHERE project_id = ?", (project_id,))
     conn.executemany("INSERT INTO dependencies VALUES (?, ?)", [(project_id, n) for n in wanted.needs])
@@ -318,7 +327,7 @@ def rebuild(conn: sqlite3.Connection, folder: Path, slug: str) -> None:
     project = conn.execute("SELECT * FROM projects WHERE slug = ?", (slug,)).fetchone()
     doc = tomlkit.document()
     for key, value in (("name", project["name"]), ("description", project["description"]), ("link", project["link"]),
-                       ("group", project["grp"])):
+                       ("group", project["grp"]), ("alerts", project["alerts"])):
         if value:
             doc[key] = value
     blocks = tomlkit.aot()

@@ -2,6 +2,8 @@
 {% block title %}{{ t('nav.settings') }}{% endblock %}
 {% block body %}<h1>{{ t('nav.settings') }}</h1>{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}{{ m.problem(problem) }}
 <section><h2>{{ t('look.title') }}</h2><form class="acts" method="post" action="/settings/look">{% for l in ('auto', 'light', 'dark') %}<button name="look" value="{{ l }}" class="{{ 'quiet' if (look or 'auto') != l }}" aria-pressed="{{ 'true' if (look or 'auto') == l else 'false' }}">{{ t('look.' ~ l) }}</button>{% endfor %}</form></section>
+<section><h2>{{ t('alerts.title') }}</h2><p>{{ t('alerts.about') }}</p><p><a href="/settings/alerts">{{ t('alerts.open') }}</a></p></section>
+<section><h2>{{ t('outside.title') }}</h2><p>{{ t('outside.is_set' if outside.set else 'own.warning') }}</p><p><a href="/settings/outside">{{ t('outside.open' if outside.set else 'hint.set_up') }}</a></p></section>
 <section><h2>{{ t('tester.title') }}</h2><p>{{ t('tester.about') }}</p><p><a href="/tester">{{ t('tester.open') }}</a></p></section>
 <section><h2>{{ t('archive.title') }}</h2><p><a href="/archive">{{ t('archive.see', n=archived) }}</a></p></section>
 <section><h2>{{ t('account.change') }}</h2><p>{{ t('account.change_note') }}</p><form method="post" action="/settings/password" class="form">
@@ -10,7 +12,7 @@
 <button>{{ t('account.change') }}</button></form><form method="post" action="/logout"><button class="quiet">{{ t('account.logout') }}</button></form></section>
 <section><h2>{{ t('two.title') }}</h2><p>{{ t('two.about') }}</p><p><a href="/settings/two-step">{{ t('two.is_on' if user.two_step else 'two.turn_on') }}</a></p></section>
 <section><h2>{{ t('activity.title') }}</h2><p>{{ t('activity.about') }}</p><p><a href="/settings/activity">{{ t('activity.see') }}</a></p></section>
-<section><h2>{{ t('own.title') }}</h2><p class="note">{{ t('own.warning') }}</p><dl>
+<section><h2>{{ t('own.title') }}</h2><dl>
 <dt>{{ t('own.checker') }}</dt><dd>{{ t('own.running' if watching else 'own.stopped') }}</dd>
 {% if memory %}<dt>{{ t('own.memory') }}</dt><dd>{{ memory }} MB</dd>{% endif %}
 <dt>{{ t('own.database') }}</dt><dd>{{ '%.1f' % sizes.database }} MB</dd><dt>{{ t('own.backups') }}</dt><dd>{{ '%.1f' % sizes.backups }} MB</dd>

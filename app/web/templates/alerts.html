@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% macro clock(name, label) %}<div class="field"><label for="f-{{ name }}">{{ label }}</label><input id="f-{{ name }}" name="{{ name }}" type="time" value="{{ options[name] }}" required{% if wrong == name %} aria-invalid="true"{% endif %}></div>{% endmacro %}
+{% macro tick(name, label) %}<label class="tick"><input type="checkbox" name="{{ name }}"{% if options[name] == '1' %} checked{% endif %}> {{ label }}</label>{% endmacro %}
+{% block title %}{{ t('alerts.title') }}{% endblock %}
+{% block body %}<h1>{{ t('alerts.title') }}</h1>{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}{{ m.problem(problem) }}<p>{{ t('alerts.explain') }}</p>
+<section><h2>{{ t('alerts.where') }}</h2>{% for way, row in ways %}<div class="card"><div class="head"><h3>{{ t('channel.' ~ way.name ~ '.name') }}</h3><strong>{{ t('alerts.is_set' if row else 'alerts.not_set') }}</strong></div><p>{{ t('channel.' ~ way.name ~ '.about') }}</p>
+{% if row and row.error %}<p class="bad">{{ t('channel.error.' ~ row.error) }}{% if row.failing_since %} {{ t('alerts.failing', when=ago(row.failing_since)) }}{% endif %}</p>{% endif %}
+{% if row and row.sent_at %}<p class="hint">{{ t('alerts.last', when=ago(row.sent_at)) }}</p>{% endif %}
+<div class="acts">{% if row %}<form method="post" action="/settings/alerts/{{ way.name }}/test"><button>{{ t('alerts.test') }}<span class="hidden"> {{ t('channel.' ~ way.name ~ '.name') }}</span></button></form>{% endif %}
+<a class="button {{ 'quiet' if row }}" href="/settings/alerts/{{ way.name }}">{{ t('alerts.change' if row else 'hint.set_up') }}<span class="hidden"> {{ t('channel.' ~ way.name ~ '.name') }}</span></a></div></div>{% endfor %}</section>
+<section><h2>{{ t('alerts.when') }}</h2><form method="post" class="form">{{ tick('alert_quiet', t('alerts.quiet')) }}<p class="hint">{{ t('alerts.quiet_hint') }}</p>
+{{ clock('alert_quiet_from', t('alerts.from')) }}{{ clock('alert_quiet_to', t('alerts.to')) }}{{ tick('alert_break', t('alerts.break')) }}
+{{ clock('alert_digest', t('alerts.digest')) }}<p class="hint">{{ t('alerts.digest_hint') }}</p><button>{{ t('form.save') }}</button></form></section>
+<p><a href="/settings">{{ t('nav.back') }}</a></p>{% endblock %}

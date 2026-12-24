@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.checks import types
+from app.engine import incidents
 from app.engine.status import ORDER, Shown, shown, worst
 
 SORTS = ("status", "name", "group", "own")
@@ -122,7 +123,24 @@ def overview(conn: sqlite3.Connection, now: int, sort: str) -> list[ProjectView]
     return found
 
 
-def headline(found: list[ProjectView], watching: bool) -> tuple[str, str, dict]:
+def causes(conn: sqlite3.Connection) -> dict[int, str]:
+    """For projects that are probably only in trouble because of another one: its name."""
+    return {r["project_id"]: r["name"] for r in conn.execute(
+        "SELECT DISTINCT c.project_id, i.name FROM incident_checks m JOIN incidents i ON i.id = m.incident_id JOIN checks c ON c.id = m.check_id "
+        "WHERE i.ended_at IS NULL AND m.recovered_at IS NULL AND c.project_id != i.project_id")}
+
+
+def calm(conn: sqlite3.Connection, now: int) -> dict[int, int]:
+    """Projects in maintenance, also through something they need, and until when."""
+    inside = incidents.in_maintenance(conn, now)
+    if not inside:
+        return {}
+    own = dict(conn.execute("SELECT project_id, max(ends_at) FROM maintenance WHERE started_at <= ? AND ends_at > ? GROUP BY project_id", (now, now)).fetchall())
+    above = incidents.needs(conn)
+    return {p: max(own[x] for x in (None, p, *above.get(p, ())) if x in own) for p in inside}
+
+
+def headline(found: list[ProjectView], watching: bool, causes: dict[int, str], calm: set[int]) -> tuple[str, str, dict]:
     """The one sentence on top: status, locale key and values."""
     if not watching:
         return "unknown", "home.not_watching", {}
@@ -130,10 +148,18 @@ def headline(found: list[ProjectView], watching: bool) -> tuple[str, str, dict]:
         return "unknown", "home.empty", {}
     bad = [p for p in found if p.status in ("down", "degraded")]
     unsure = [p for p in found if p.status == "unknown"]
+    bad, quiet = [p for p in bad if p.row["id"] not in calm], [p for p in bad if p.row["id"] in calm]
+    unsure = [p for p in unsure if p.row["id"] not in calm]
     if bad:
+        roots = [p for p in bad if p.row["id"] not in causes]
+        level = min((p.status for p in bad), key=ORDER.index)
+        if len(roots) < len(bad) and len({causes.get(p.row["id"], p.row["name"]) for p in bad}) == 1:
+            return level, "home.cause", {"n": len(bad) - len(roots), "name": next(causes[p.row["id"]] for p in bad if p.row["id"] in causes)}
         return min((p.status for p in bad), key=ORDER.index), "home.trouble", {"n": len(bad), "name": bad[0].row["name"]}
     if unsure:
         return "unknown", "home.unsure", {"n": len(unsure), "name": unsure[0].row["name"]}
+    if quiet:
+        return "paused", "home.calm", {"n": len(quiet), "name": quiet[0].row["name"]}
     if all(p.status == "paused" for p in found):
         return "paused", "home.paused", {}
     return "ok", "home.fine", {}

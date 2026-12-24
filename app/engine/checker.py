@@ -10,10 +10,10 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from app import db, projects, tokens
+from app import alerts, db, outside, projects, tokens
 from app.checks import types
 from app.checks.base import Context, Result
-from app.engine import history, reports, status
+from app.engine import history, incidents, reports, status
 from app.vault import Vault
 
 log = logging.getLogger("app.checker")
@@ -21,6 +21,7 @@ AT_ONCE = 8
 GAP = 90            # seconds without a sign of life that count as "not watching"
 ALIVE_EVERY = 30
 FILES_EVERY = 20
+THINK_EVERY = 2     # seconds between looks at what the results mean
 
 
 def note_time(conn: sqlite3.Connection, now: int, starting: bool = False) -> None:
@@ -39,8 +40,10 @@ def turned_back(conn: sqlite3.Connection, now: int) -> None:
     """The clock was ahead and has been corrected. Nothing may claim to come from the future."""
     with db.transaction(conn):
         for table, column in (("check_state", "since"), ("check_state", "last_run"), ("check_state", "last_good"),
-                              ("status_changes", "at"), ("push_links", "last_at"), ("reports", "at"), ("project_changes", "at"), ("own_gaps", "started_at"), ("own_gaps", "ended_at")):
+                              ("status_changes", "at"), ("push_links", "last_at"), ("reports", "at"), ("project_changes", "at"), ("own_gaps", "started_at"), ("own_gaps", "ended_at"),
+                              *incidents.moments()):
             conn.execute(f"UPDATE {table} SET {column} = ? WHERE {column} > ?", (now, now))
+        conn.execute("UPDATE maintenance SET ends_at = ? + ends_at - started_at, started_at = ? WHERE started_at > ?", (now, now, now))
         conn.execute("DELETE FROM points WHERE at > ?", (now,))
         for table in ("points_hour", "points_day"):
             conn.execute(f"DELETE FROM {table} WHERE at > ?", (now,))
@@ -120,6 +123,9 @@ class Checker:
             projects.sync(conn, self._folder, int(self._clock()))
             history.tidy(conn, int(self._clock()))
             reports.tidy(conn, int(self._clock()))
+            incidents.tidy(conn, int(self._clock()))
+            alerts.after_start(conn)
+            think_at, outside_at, sending = 0.0, 0.0, {}
             rows = self._load(conn)
             while not self._stop.is_set():
                 self._wake.clear()
@@ -135,6 +141,7 @@ class Checker:
                 if tick - tidy_at >= history.HOUR:
                     history.tidy(conn, now)
                     reports.tidy(conn, now)
+                    incidents.tidy(conn, now)
                     tidy_at = tick
                 if self._chores and tick >= chores_at and (busy is None or busy.done()):
                     chores_at = tick + history.HOUR
@@ -146,18 +153,52 @@ class Checker:
                         task = asyncio.create_task(self._one(conn, row, limit))
                         self._running[check_id] = task
                         task.add_done_callback(lambda _, i=check_id: self._running.pop(i, None))
+                if tick >= think_at:
+                    think_at = tick + THINK_EVERY
+                    self._think(conn, now, sending)
+                if self._vault and tick >= outside_at:
+                    outside_at = tick + outside.EVERY
+                    if not outside.paused(conn, now) and (url := outside.link(conn, self._vault)):
+                        sending["outside"] = asyncio.create_task(self._alive_outside(conn, url))
                 rest = min([self._due[i] for i in rows if i not in self._running] + [tick + 5]) - self._mono()
                 try:
                     await asyncio.wait_for(self._wake.wait(), max(0.2, rest))
                 except TimeoutError:
                     pass
-            for task in self._running.values():
+            if sending:  # let a message that is on its way arrive, so nobody has to guess whether it did
+                await asyncio.wait(sending.values(), timeout=4)
+            left = [*self._running.values(), *sending.values()]
+            for task in left:
                 task.cancel()
-            await asyncio.gather(*self._running.values(), return_exceptions=True)
+            await asyncio.gather(*left, return_exceptions=True)
             db.put_setting(conn, "alive_at", int(self._clock()))
             db.put_setting(conn, "stopped", "1")
         finally:
             conn.close()
+
+    def _think(self, conn: sqlite3.Connection, now: int, sending: dict[str, asyncio.Task]) -> None:
+        """What the results mean, and who has to hear it. A fault in here may not stop the watching."""
+        try:
+            incidents.look(conn, now)
+            if self._vault:
+                alerts.daily(conn, now)
+                for name in alerts.waiting(conn, now):
+                    if name not in sending or sending[name].done():
+                        sending[name] = asyncio.create_task(self._send(conn, name))
+        except Exception:
+            log.exception("Working out what is wrong failed")
+
+    async def _send(self, conn: sqlite3.Connection, name: str) -> None:
+        try:
+            await alerts.send_due(conn, self._vault, name, self._clock)
+        except Exception:
+            log.exception("Sending alerts through %s failed", name)
+
+    async def _alive_outside(self, conn: sqlite3.Connection, url: str) -> None:
+        try:
+            outside.note(conn, int(self._clock()), await outside.ping(url))
+        except Exception:
+            log.exception("The sign of life for the outside watcher failed")
 
     def _do_chores(self) -> None:
         try:
