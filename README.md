@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/Azzzooiho/lanternkeep/main/install.
 
 Open the link it prints and choose a password. Then bookmark the page, or make it the start page of your browser.
 
-To update, run the same command again. Your apps and password stay.
+To update, press **Update** at the bottom of the page, or run the same command again. If a new version doesn't start, the button puts the old one back. Your apps and password stay.
 
 ## Add your apps
 
@@ -33,6 +33,16 @@ Press **Add an app**, then type a name and the address you normally use. For exa
 | Proxmox | `YOUR-PROXMOX:8006` |
 
 You don't need to type `http://` or `https://`: Lanternkeep finds out which one works.
+
+## Terminal
+
+**Terminal** at the top opens a command prompt of your server in the browser. It comes from Cockpit, which Debian itself provides, with its own login. Install it once:
+
+```bash
+sudo apt update && sudo apt install -y --no-install-recommends cockpit-ws cockpit-bridge cockpit-system && sudo systemctl enable --now cockpit.socket
+```
+
+Sign in with your Debian name and password. `root` can't sign in there. Never open port 9090 to the internet.
 
 ## Forgot your password
 

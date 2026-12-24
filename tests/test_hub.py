@@ -1,6 +1,8 @@
+import html
 import http.client
 import http.server
 import json
+import os
 import re
 import sys
 import threading
@@ -313,3 +315,43 @@ def test_the_fire_is_bigger_when_more_apps_are_awake():
         houses = tuple(village.House(i, "App", "http://x.lan/", "", s, i) for i, s in enumerate(states))
         return float(re.search(r'data-fire="([^"]+)"', village.draw(houses, "desk"))[1].split()[-1])
     assert strength("up", "up") > strength("up", "off") > strength("off", "off") > 0
+
+
+# --- update button and terminal ---
+
+
+def test_the_update_button_only_leaves_a_note(me, monkeypatch, tmp_path):
+    state = tmp_path / "state"
+    monkeypatch.setattr(hub, "UPDATE_STATE", state)
+    me.post("/update", command="reboot")
+    note = hub.DATA / "update-wanted"
+    assert note.read_text() == "" and me.get("/updating/state") == "busy"
+    assert "about a minute" in me.get(f"/updating?from={hub.VERSION}")
+    long_ago = time.time() - 90
+    os.utime(note, (long_ago, long_ago))
+    assert me.get("/updating/state") == "failed"  # nobody picked it up
+    note.unlink()
+    for text, before, words in (("busy", "", "about a minute"), ("failed", "", "The update didn't work"), ("done", hub.VERSION, "already had"), ("done", "0ld", "new version is running")):
+        state.write_text(text + "\n")
+        assert words in html.unescape(me.get(f"/updating?from={before}"))
+
+
+def test_terminal_and_update_need_the_password(web):
+    for path in ("/terminal", "/updating", "/updating/state"):
+        assert "Cockpit" not in web.get(path) and "busy" not in web.get(path)
+    web.post("/update")
+    assert not (hub.DATA / "update-wanted").exists()
+
+
+def test_the_terminal_is_cockpits(me, app, monkeypatch):
+    monkeypatch.setattr(hub, "COCKPIT", 9)
+    assert hub.COCKPIT_INSTALL.replace("&&", "&amp;&amp;") in me.get("/terminal")
+    monkeypatch.setattr(hub, "COCKPIT", app.port)  # something else on that port
+    assert "sudo apt" in me.get("/terminal")
+    monkeypatch.setattr(hub, "cockpit_runs", lambda: True)
+    assert f'href="https://127.0.0.1:{app.port}/system/terminal"' in me.get("/terminal")
+    assert 'href="https://a&quot;b:' in hub.terminal('a"b')
+
+
+def test_a_new_version_never_uses_old_page_files(me):
+    assert me.get("/").count(f"?v={hub.VERSION}") == 4

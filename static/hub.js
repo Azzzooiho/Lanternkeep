@@ -28,3 +28,13 @@ look();
 setInterval(look, 30000);
 document.addEventListener('visibilitychange', () => { document.body.classList.toggle('away', document.hidden); look(); });
 document.querySelectorAll('[data-ask]').forEach(f => f.addEventListener('submit', ev => { if (!confirm(f.dataset.ask)) ev.preventDefault(); }));
+
+/* While an update runs, the hub is away for a moment. This waits and then shows how it went. */
+if (document.getElementById('updating')) {
+  const ask = setInterval(async () => {
+    try {
+      const r = await fetch('/updating/state', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+      if (r.ok && await r.text() !== 'busy') { clearInterval(ask); location.reload(); }
+    } catch { /* not back yet */ }
+  }, 2000);
+}
