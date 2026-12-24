@@ -13,6 +13,7 @@ from itertools import count
 # Width, wall height, roof height and depth.
 KINDS = {"cottage": (56, 30, 26, 24), "tower": (32, 78, 28, 16), "barn": (70, 34, 34, 30), "mill": (36, 58, 20, 16), "inn": (66, 56, 26, 26),
          "forge": (58, 36, 20, 26), "library": (60, 46, 0, 24), "house": (46, 50, 24, 22), "hall": (78, 40, 16, 22)}
+CHIMNEYS = ("forge", "inn", "cottage", "house")
 LIT, DARK = "light-dark(#ffdf7e,#ffe2a0)", "light-dark(#5b4a42,#150b08)"
 
 
@@ -37,6 +38,11 @@ def fog(width: float, height: float) -> str:
         f'<ellipse cx="{x * width:.0f}" cy="{y * height:.0f}" rx="{r * width:.0f}" ry="{height * .2:.0f}" fill="light-dark(#fffaf0,#b9a294)" opacity=".66"/>' for x, y, r in puffs) + "</g>"
 
 
+def smoke(size: float) -> str:
+    """Three puffs on their way up. They also look like smoke when nothing moves."""
+    return "".join(f'<circle class="puff p{i}" cx="{(0, 3, -1)[i]}" cy="{-size * 2.6 * i:.4g}" r="{size * (1.7 + i * .5):.3g}" fill="url(#puff)" opacity="{.9 - i * .25:.2f}"/>' for i in range(3))
+
+
 @lru_cache(maxsize=512)
 def house(kind: str, hue: int, status: str) -> str:
     """One building, standing on (0, 0). Lit is online, dark is not answering, fog is not known yet."""
@@ -58,27 +64,28 @@ def house(kind: str, hue: int, status: str) -> str:
         o += [poly([(x, 0), (x + w, 0), (x + w, -h), (m, -h - roof_h), (x, -h)], front),
               poly([(m, -h - roof_h), (m + d, -h - roof_h - e), (x + w + d + 5, -h - e + 4), (x + w + 5, -h + 5)], roof),
               poly([(m, -h - roof_h - 4), (x + w + 5, -h + 5), (x + w + 5, -h), (m, -h - roof_h - 9), (x - 5, -h), (x - 5, -h + 5)], ridge)]
-    if kind in ("forge", "inn"):
+    if kind in CHIMNEYS:
         c = x + w * .72 + d * .5
         o.append(f'<path d="M{c} {-h - roof_h - 17}h11v30h-11z" fill="{side}"/><path d="M{c - 2} {-h - roof_h - 20}h15v5h-15z" fill="{roof}"/>')
         if on:
-            o.append(f'<path d="M{c + 5} {-h - roof_h - 22}c-7-9 8-13 1-23s9-13 3-22" stroke="light-dark(#fff,#c4a895)" stroke-width="5" opacity=".4" fill="none" stroke-linecap="round"/>')
+            o.append(f'<g transform="translate({c + 5.5} {-h - roof_h - 25})">' + smoke(3.4) + "</g>")
     if kind == "mill":
         sail = "".join(f'<path transform="rotate({a})" d="M-2 0h4v-44h-4zM2-10h11v-33H2z" fill="light-dark(#fffaf0,#c9d6cf)" opacity=".92"/>' for a in (45, 135, 225, 315))
         o.append(f'<g transform="translate({x + w / 2} {-h - 3})"><g{" class=" + chr(34) + "sails" + chr(34) if on else ""}>{sail}</g><circle r="5" fill="{roof}"/></g>')
     if kind == "tower":
-        o.append(f'<path d="M{x + w / 2} {-h - roof_h - 8}v-9l11 4l-11 4" stroke="{roof}" stroke-width="2" fill="{ridge}"/>')
+        o.append(f'<path d="M{x + w / 2} {-h - roof_h - 8}v-9" stroke="{roof}" stroke-width="2"/><g transform="translate({x + w / 2} {-h - roof_h - 17})"><path{" class=" + chr(34) + "flag" + chr(34) if on else ""} d="M0 0l12 4l-12 4z" fill="{ridge}" stroke="{roof}" stroke-linejoin="round"/></g>')
     rows, columns = max(1, (h - 18) // 18), max(2, w // 20)
     panes = [(x + (c + .5) * w / columns - 4, -h + 6 + r * 18) for r in range(rows) for c in range(columns)]
     panes = [p for p in panes if abs(p[0] + 4 - x - w / 2) > 10 or p[1] < -30]  # not through the door
     if roof_h > 22:
         panes.append((x + w / 2 - 4, -h - 8))
 
-    def pane(at, fill: str) -> str:
-        return f'<rect x="{at[0]:.4g}" y="{at[1]:.4g}" width="8" height="11" rx="1.5" fill="{fill}"/>'
+    def pane(at, fill: str, number: int) -> str:
+        lamp = "" if not on else ' class="lamp out"' if number == hue % len(panes) else f' class="lamp l{(number + hue) % 4}"'
+        return f'<rect{lamp} x="{at[0]:.4g}" y="{at[1]:.4g}" width="8" height="11" rx="1.5" fill="{fill}"/>'
     door = ld("#8d6a3a", "#c98d4a") if on else DARK
     o.append(f'<path d="M{x + w / 2 - 6} 0v-13a6 6 0 0 1 12 0v13z" fill="{door}"/>')
-    o += [pane(p, LIT if on else DARK) for p in panes]
+    o += [pane(p, LIT if on else DARK, i) for i, p in enumerate(panes)]
     o.append(poly([(x + w + d * .35, -h * .55 - 2), (x + w + d * .7, -h * .55 - 4), (x + w + d * .7, -h * .55 + 9), (x + w + d * .35, -h * .55 + 11)],
                   LIT if on else DARK))
     if not status:
@@ -88,7 +95,7 @@ def house(kind: str, hue: int, status: str) -> str:
 
 def height(kind: str) -> int:
     _, h, roof, _ = KINDS[kind]
-    return h + roof + {"library": 32, "forge": 20, "inn": 20, "mill": 22, "tower": 16}.get(kind, 8)
+    return h + roof + {"library": 32, "forge": 20, "inn": 20, "cottage": 20, "house": 20, "mill": 22, "tower": 16}.get(kind, 8)
 
 
 WIDE, DEEP = 112, 142  # between two buildings, and between two terraces
@@ -213,7 +220,9 @@ def _campfire(x: float, y: float, k: float) -> str:
            f'<path d="M-18.500 0q1.500 1.500 3 0M-12.500 0q1.500 1.500 3 0" stroke="#3a1d10" fill="none" stroke-linecap="round"/><path d="M19 3c4 5-14 5-26 3" stroke="{stripe}" stroke-width="5" fill="none" stroke-linecap="round"/></g>')
     return (f'<g transform="translate({x:.0f} {y:.0f}) scale({k:.2f})"><ellipse cy="4" rx="190" ry="46" fill="url(#firelight)" class="glow"/><ellipse cy="6" rx="112" ry="21" fill="{PATH}" opacity=".35"/>'
             f'{seat(-112, 2, 52)}{cat}<path d="M-25 6L20-6l4 6L-21 12z" fill="{bark}"/><path d="M25 6L-20-6l-4 6L21 12z" fill="{ld("#69452a", "#402516")}"/><ellipse cx="-23" cy="9" rx="3" ry="4" fill="{cut}"/><ellipse cx="23" cy="9" rx="3" ry="4" fill="{cut}"/>'
-            f'<g class="flame"><path d="M-17 2c-6-22 9-26 10-50 10 10 9 18 13 24 3-4 3-8 3-11 10 14 13 27 7 37z" fill="#f07a24"/><path d="M-9 2c-3-13 6-16 8-29 8 9 12 20 7 29z" fill="#ffd36b"/></g>{stones}</g>')
+            f'<g class="flame"><path d="M-17 2c-6-22 9-26 10-50 10 10 9 18 13 24 3-4 3-8 3-11 10 14 13 27 7 37z" fill="#f07a24"/><path d="M-9 2c-3-13 6-16 8-29 8 9 12 20 7 29z" fill="#ffd36b"/></g>{stones}'
+            '<g transform="translate(0 -70)" class="firesmoke">' + smoke(8) + '</g>'
+            + "".join(f'<circle class="ember e{i % 4} g{i % 3}" cx="{(rnd(i + 80) - .5) * 40:.0f}" cy="{-34 - rnd(i + 90) * 22:.0f}" r="{1.5 + rnd(i + 70) * 1.1:.1f}" fill="#ffb347"/>' for i in range(12)) + "</g>")
 
 
 def _life(left: float, top: float, width: float, tall: float, k: float) -> str:
@@ -295,7 +304,7 @@ def draw(houses: tuple[House, ...], shape: str) -> str:
             over = height(kind) * k + sign * .8
             signs.append(f'<g class="sign" transform="translate({x - sign / 2:.1f} {y - over:.1f}) scale({sign / 20:.2f})">{CROSS}</g>')
         label = escape(h.label, quote=True)
-        body = f'<title>{label}</title><path d="M-54 14V{-height(kind)}H54V14z" fill="transparent"/>{body}'
+        body = f'<title>{label}</title><path d="M-54 14V{-height(kind)}H54V14z" fill="transparent"/><g class="body d{h.place % 8}">{body}</g>'
         place = f'transform="translate({x:.1f} {y:.1f}) scale({k:.2f})"'
         rest[r].append(f'<a class="b" href="{escape(h.url, quote=True)}" rel="noreferrer" tabindex="-1" {place}>{body}</a>')
         words = "".join(f'<tspan x="{x:.0f}" dy="{size if i else 0:.1f}">{escape(line)}</tspan>' for i, line in enumerate(lines_of(h.name, room)))
@@ -307,7 +316,8 @@ def draw(houses: tuple[House, ...], shape: str) -> str:
     spot = " ".join(f"{n:.2f}" for n in (100 * (-62 * f - left) / width, 100 * (fire_y - 104 * f - top) / tall, 100 * 124 * f / width, 100 * 112 * f / tall, .3 + .5 * awake))
     middle += front[rows] + _campfire(0, fire_y, f)
     life = _life(left, top, width, tall, width / 800)
-    return f'<svg class="v-{shape}" data-fire="{spot}" viewBox="{left:.0f} {top:.0f} {width:.0f} {tall:.0f}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">{back}{middle}{life}{"".join(signs)}{"".join(names)}</svg>'
+    many = " many" if len(houses) > 12 else ""  # then less moves at once, so phones keep up
+    return f'<svg class="v-{shape}{many}" data-fire="{spot}" viewBox="{left:.0f} {top:.0f} {width:.0f} {tall:.0f}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">{back}{middle}{life}{"".join(signs)}{"".join(names)}</svg>'
 
 
 # Shared by all pictures on a page.
@@ -315,6 +325,7 @@ DEFS = ('<svg class="defs" width="0" height="0" aria-hidden="true"><defs>'
         '<linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset=".55" stop-color="light-dark(#fdeac8,#5a2c39)"/><stop offset="1" stop-color="light-dark(#f3e5c0,#b4603a)"/></linearGradient>'
         '<radialGradient id="firelight"><stop stop-color="#ff9a3c" stop-opacity=".6"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>'
         '<pattern id="flakes" width="460" height="460" patternUnits="userSpaceOnUse">' + "".join(f'<circle cx="{rnd(i + 200) * 450 + 4:.0f}" cy="{rnd(i + 300) * 450 + 4:.0f}" r="{1 + rnd(i + 400) * 1.7:.1f}" fill="{SNOW}" opacity=".8"/>' for i in range(58)) + '</pattern>'
+        '<radialGradient id="puff"><stop stop-color="light-dark(#fff,#d9c0ae)" stop-opacity=".75"/><stop offset=".45" stop-color="light-dark(#fff,#d9c0ae)" stop-opacity=".45"/><stop offset="1" stop-color="light-dark(#fff,#d9c0ae)" stop-opacity="0"/></radialGradient>'
         '<radialGradient id="pool"><stop stop-color="light-dark(transparent,#ffd891)" stop-opacity=".55"/><stop offset="1" stop-color="light-dark(transparent,#ffd891)" stop-opacity="0"/></radialGradient>'
         '<linearGradient id="ray"><stop stop-color="light-dark(transparent,#fff2c9)" stop-opacity=".7"/><stop offset="1" stop-color="light-dark(transparent,#fff2c9)" stop-opacity="0"/></linearGradient>'
         '<linearGradient id="ray2"><stop stop-color="light-dark(transparent,#fff2c9)" stop-opacity="0"/><stop offset="1" stop-color="light-dark(transparent,#fff2c9)" stop-opacity=".5"/></linearGradient></defs></svg>')

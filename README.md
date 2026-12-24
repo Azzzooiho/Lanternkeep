@@ -4,7 +4,7 @@ A little village in which every app you host yourself is a building. Click it an
 
 - Lit windows and a green dot mean the app answers. A dark house and a red dot mean it doesn't.
 - Add, change, move or remove apps in the browser.
-- A campfire burns in front of the village. The more apps are awake, the bigger it gets.
+- A campfire burns in front of the village. The more apps are awake, the bigger it gets. Click it to poke it.
 - Day and night, with a button at the top. Until you press it, it follows your device.
 - Soft sounds, if you want them: the fire, some wind, crickets and an owl at night, birds by day. They are off until you turn them on.
 - One password. Works only from your home network or through Tailscale.

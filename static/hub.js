@@ -1,5 +1,8 @@
 const show = (dot, state, text) => { dot.className = 'dot ' + state; dot.textContent = text; };
 const dots = document.querySelectorAll('.dot'), village = document.getElementById('village');
+/* The houses rise from the ground once, when you open the page. */
+if (village) { village.classList.add('arrive'); setTimeout(() => village.classList.remove('arrive'), 1600); }
+
 /* A few words under the village, for the time of day where you are. */
 const hello = document.getElementById('hello'), news = document.getElementById('news');
 function tell(apps) {

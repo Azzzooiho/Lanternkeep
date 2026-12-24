@@ -405,3 +405,9 @@ def test_only_the_terminal_page_may_make_styles(me):
 
 def test_a_new_version_never_uses_old_page_files(me):
     assert me.get("/").count(f"?v={hub.VERSION}") == 4
+
+
+def test_only_awake_houses_move():
+    awake, asleep = village.house("inn", 20, "up"), village.house("inn", 20, "off")
+    assert 'class="puff' in awake and 'class="lamp' in awake
+    assert "puff" not in asleep and "lamp" not in asleep
