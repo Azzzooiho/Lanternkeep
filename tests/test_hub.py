@@ -4,6 +4,7 @@ import http.server
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -13,7 +14,9 @@ from urllib.parse import urlencode
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent))
 import hub  # noqa: E402
+import terminal  # noqa: E402
 import village  # noqa: E402
 
 
@@ -337,20 +340,67 @@ def test_the_update_button_only_leaves_a_note(me, monkeypatch, tmp_path):
 
 
 def test_terminal_and_update_need_the_password(web):
-    for path in ("/terminal", "/updating", "/updating/state"):
-        assert "Cockpit" not in web.get(path) and "busy" not in web.get(path)
+    for path in ("/terminal", "/terminal/line", "/updating", "/updating/state"):
+        assert "xterm" not in web.get(path) and "busy" not in web.get(path)
     web.post("/update")
     assert not (hub.DATA / "update-wanted").exists()
 
 
-def test_the_terminal_is_cockpits(me, app, monkeypatch):
-    monkeypatch.setattr(hub, "COCKPIT", 9)
-    assert hub.COCKPIT_INSTALL.replace("&&", "&amp;&amp;") in me.get("/terminal")
-    monkeypatch.setattr(hub, "COCKPIT", app.port)  # something else on that port
-    assert "sudo apt" in me.get("/terminal")
-    monkeypatch.setattr(hub, "cockpit_runs", lambda: True)
-    assert f'href="https://127.0.0.1:{app.port}/system/terminal"' in me.get("/terminal")
-    assert 'href="https://a&quot;b:' in hub.terminal('a"b')
+@pytest.fixture
+def other_end(tmp_path, monkeypatch):
+    """Stands in for terminal.py: remembers what arrives, and can answer."""
+    monkeypatch.setattr(hub, "TERMINAL", str(tmp_path / "t.sock"))
+    end = socket.socket(socket.AF_UNIX)
+    end.bind(hub.TERMINAL)
+    end.listen()
+    end.settimeout(5)
+    yield end
+    end.close()
+
+
+def test_the_terminal_passes_both_ways(me, other_end):
+    line = terminal.Line(me.port, me.cookie)
+    server, _ = other_end.accept()
+    line.type("ls é\n")
+    line.size(30, 100)
+    want = b"d\x00\x06ls \xc3\xa9\n" + b"r\x00\x04\x00\x1e\x00\x64"
+    got = b""
+    while len(got) < len(want):
+        got += server.recv(100)
+    assert got == want
+    big = os.urandom(200_000)
+    threading.Thread(target=lambda: (server.sendall(big), server.close())).start()
+    assert line.read_all() == big and line.why == "The terminal is closed."
+
+
+def test_closing_the_page_hangs_up(me, other_end):
+    line = terminal.Line(me.port, me.cookie)
+    server, _ = other_end.accept()
+    line.link.close()
+    server.settimeout(5)
+    assert server.recv(10) == b""
+
+
+def test_no_terminal_for_others(me, other_end):
+    for cookie, origin in (("", None), (me.cookie, "http://evil.example"), (me.cookie, "")):
+        with pytest.raises(ConnectionError):
+            terminal.Line(me.port, cookie, origin)
+    other_end.settimeout(0.3)
+    with pytest.raises(TimeoutError):
+        other_end.accept()
+
+
+def test_a_missing_terminal_is_explained(me, monkeypatch, tmp_path):
+    monkeypatch.setattr(hub, "TERMINAL", str(tmp_path / "none"))
+    line = terminal.Line(me.port, me.cookie)
+    assert line.read_all() == b"" and "install command" in line.why
+
+
+def test_only_the_terminal_page_may_make_styles(me):
+    me.get("/terminal")
+    assert "'unsafe-inline'" in me.headers["Content-Security-Policy"] and me.headers.get_all("Content-Security-Policy")[1:] == []
+    me.get("/")
+    assert "unsafe" not in me.headers["Content-Security-Policy"]
 
 
 def test_a_new_version_never_uses_old_page_files(me):

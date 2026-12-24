@@ -35,4 +35,3 @@ jobs:
       - run: tests/install.sh debian:${{ matrix.debian }}
         env:
           OLD: ${{ matrix.old }}
-          COCKPIT: ${{ matrix.old && '' || '1' }}

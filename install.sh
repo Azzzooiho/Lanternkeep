@@ -103,6 +103,45 @@ TimeoutStartSec=15min
 SERVICE
 }
 
+# The terminal page. Only the hub may open it, and it only starts Debian's own login program.
+write_terminal_units() {
+  cat > "/etc/systemd/system/$APP-terminal.socket" <<SOCKET
+[Unit]
+Description=Terminal page of $APP
+
+[Socket]
+ListenStream=/run/$APP-terminal.sock
+SocketUser=$APP
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target
+SOCKET
+  cat > "/etc/systemd/system/$APP-terminal@.service" <<SERVICE
+[Unit]
+Description=An open terminal in $APP
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/python3 -Es $FOLDER/terminal.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+SERVICE
+}
+
+# Installing restarts the hub, which closes its terminal and would stop the installer halfway.
+inside_own_terminal() {
+  local pid=$$
+  while [ "${pid:-0}" -gt 1 ]; do
+    case "$(tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline")" in *"$FOLDER/terminal.py"*) return 0 ;; esac
+    pid="$(sed -n 's/^PPid:[[:space:]]*//p' "/proc/$pid/status" 2>/dev/null)"
+  done
+  return 1
+}
+
 write_password_command() {
   cat > /usr/local/bin/$APP-password <<COMMAND
 #!/usr/bin/env bash
@@ -127,6 +166,8 @@ COMMAND
 remove() {
   systemctl disable --quiet --now $APP.service 2>/dev/null || true
   systemctl disable --quiet --now $APP-update.path 2>/dev/null || true
+  systemctl disable --quiet --now $APP-terminal.socket 2>/dev/null || true
+  rm -f "/etc/systemd/system/$APP-terminal.socket" "/etc/systemd/system/$APP-terminal@.service" "/run/$APP-terminal.sock"
   remove_old_parts
   rm -rf "/etc/systemd/system/$APP-update.path" "/etc/systemd/system/$APP-update.service" "/run/$APP-update" "$UNIT" "$DROP" /usr/local/bin/$APP-password "$FOLDER"
   systemctl daemon-reload
@@ -137,6 +178,7 @@ main() {
   local port
   [ "$(id -u)" = 0 ] || stop "run this with sudo."
   if [ ! -d /run/systemd/system ] || ! command -v apt-get >/dev/null; then stop "this needs Debian or Ubuntu."; fi
+  if inside_own_terminal; then stop "this would close the terminal you are typing in. To update, press Update at the bottom of the hub. Anything else: use the console in Proxmox."; fi
   if [ "${1:-}" = --remove ]; then remove; return; fi
   [ $# = 0 ] || stop "unknown option $1."
   if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then
@@ -154,7 +196,7 @@ main() {
     curl -fsSL --proto '=https' --retry 3 "https://codeload.github.com/$REPO/tar.gz/$BRANCH" | tar -xz -C "$WORK/new" --strip-components=1 --no-same-owner \
       || stop "the download failed. Check the internet connection, then try again."
   fi
-  python3 -I -m py_compile "$WORK/new/hub.py" "$WORK/new/village.py" || stop "the download is damaged. Try again."
+  python3 -I -m py_compile "$WORK/new/hub.py" "$WORK/new/village.py" "$WORK/new/terminal.py" || stop "the download is damaged. Try again."
 
   say "Installing…"
   id $APP >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin $APP
@@ -164,17 +206,18 @@ main() {
   remove_old_parts
   rm -rf "$FOLDER"
   install -d -m 755 "$FOLDER" "$FOLDER/static"
-  install -m 644 "$WORK/new/hub.py" "$WORK/new/village.py" "$WORK/new/update.sh" "$WORK/new/LICENSE" "$FOLDER/"
+  install -m 644 "$WORK/new/hub.py" "$WORK/new/village.py" "$WORK/new/terminal.py" "$WORK/new/update.sh" "$WORK/new/LICENSE" "$FOLDER/"
   install -m 644 "$WORK"/new/static/* "$FOLDER/static/"
   rm -rf "$DROP"
   write_unit "$port"
   write_update_units
+  write_terminal_units
   write_password_command
   systemctl daemon-reload
   systemctl reset-failed $APP.service 2>/dev/null || true
   systemctl enable --quiet $APP.service
   systemctl start $APP.service
-  systemctl enable --quiet --now $APP-update.path
+  systemctl enable --quiet --now $APP-update.path $APP-terminal.socket
   for _ in $(seq 40); do alive "$port" && break; sleep 0.5; done
   alive "$port" || stop "it was installed but doesn't start. See why with: sudo journalctl -u $APP -n 30"
 
