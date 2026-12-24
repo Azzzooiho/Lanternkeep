@@ -70,7 +70,7 @@ def settings_of(conn: sqlite3.Connection, vault: Vault, name: str) -> dict | Non
 
 def hide(words: str) -> str:
     """No addresses in a message that goes through someone else's service, whatever a project wrote."""
-    return re.sub(r"https?://\S+|\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d+)?", "…", words)
+    return re.sub(r"https?://\S+|\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d+)?|(?i:(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4})(?![\w:])", "…", words)
 
 
 def _what(i) -> str:
@@ -148,9 +148,14 @@ def compose(conn: sqlite3.Connection, due: list, late_since: int | None, now: in
 # --- what and when ----------------------------------------------------------------------------------
 
 
-def after_start(conn: sqlite3.Connection) -> None:
+def after_start(conn: sqlite3.Connection, vault: Vault | None, now: int) -> None:
     """A message that was on its way when the app stopped may have arrived, so it isn't sent again."""
     conn.execute("UPDATE deliveries SET state = 'unsure' WHERE state = 'sending'")
+    for (name,) in conn.execute("SELECT name FROM channels").fetchall() if vault else ():
+        try:
+            settings_of(conn, vault, name)
+        except Unreadable:  # after a move to another machine. Say so now, not when the first message fails
+            conn.execute("UPDATE channels SET failing_since = coalesce(failing_since, ?), error = 'unreadable' WHERE name = ?", (now, name))
 
 
 def daily(conn: sqlite3.Connection, now: int) -> None:
@@ -233,7 +238,7 @@ def _result(conn, name: str, found: list, now: int, problem: NotSent | None) -> 
         _mark(conn, name, found, "waiting", now)
         tries = conn.execute("SELECT tries FROM channels WHERE name = ?", (name,)).fetchone()
         if tries:
-            pause = problem.wait or (3600 if problem.lasting else min(600, 30 * 2 ** min(tries[0], 5)))
+            pause = max(problem.wait, 3600 if problem.lasting else min(600, 30 * 2 ** min(tries[0], 5)))
             conn.execute("UPDATE channels SET failing_since = coalesce(failing_since, ?), error = ?, tries = tries + 1, next_at = ? WHERE name = ?",
                          (now, problem.code, now + pause, name))
 

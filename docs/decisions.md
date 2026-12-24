@@ -58,3 +58,20 @@ Newest last. Each one says what was chosen and why.
 32. **The order of projects is in the database**, not in the files, so moving one doesn't rewrite many files.
 33. **The kit is outside the app** (`kit/`). `kit/woodpile` was written from the paste-in text alone and added in the
     browser, with no change in `app/`. It is the proof that the contract is enough.
+34. **Problems are worked out from the database every time**, not from memory. A restart at any moment gives the same result.
+35. **A failure joins the problem of something it needs** if that is down, or failed within the same ten minutes. A small, old
+    problem there explains nothing new. If the cause is noticed last, the problems found before it become one.
+36. **"Down" is urgent and the rest is minor**, unless the owner says otherwise for a project, or else the project suggests it.
+    A problem can get louder, never softer.
+37. **A message is written down as "sending" before it leaves.** After a crash it counts as "maybe arrived" and isn't repeated.
+    Missing one message is better than a phone that keeps ringing, and the page always shows the truth.
+38. **Messages wait 60 seconds**, so related failures can join and short blips stay quiet. A problem is over after two calm
+    minutes, or 30 after it failed and came back three times.
+39. **"Internet is down" is noticed by failing to send.** Real internet checks come in milestone 4.
+40. **Unknown for half an hour is a minor problem**, except when setup isn't finished. Otherwise a check that stopped working
+    could stay unnoticed.
+41. **Alert addresses are secrets:** encrypted, never shown again, and tied to one place in the database. After a move to
+    another machine they have to be typed again, and the home page says so.
+42. **healthchecks.io as outside watcher.** It gets an empty call to a private link every minute, with "alive" as the only text.
+    Any other service that watches a link works too. It answers "OK" to wrong links as well, so the text of the answer is read.
+43. **Maintenance also covers what depends on the project**, because that will fail too. It never lasts longer than a day.

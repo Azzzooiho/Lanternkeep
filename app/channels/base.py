@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -10,6 +11,8 @@ import httpx
 from app.checks import net
 from app.checks.base import BadSetting, Setting, address
 from app.config import USER_AGENT
+
+logging.getLogger("httpx").setLevel(logging.WARNING)  # it would write private links to the log
 
 
 @dataclass(frozen=True)

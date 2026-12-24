@@ -7,7 +7,7 @@ from pathlib import Path
 
 # The only place the product name is written for the app. scripts/common.sh has the one for the scripts.
 PRODUCT_NAME = "Lanternkeep"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 REPO = "Azzzooiho/lanternkeep"  # also in packaging/install.sh
 DEFAULT_PORT = 5268  # also in scripts/common.sh
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (homelab monitor)"

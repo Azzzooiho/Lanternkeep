@@ -117,7 +117,7 @@ def test_nothing_is_repeated_after_a_restart(world):
     world.project("Magpie")
     world.set("down", "Magpie")
     world.wait(120)
-    alerts.after_start(world.conn)
+    alerts.after_start(world.conn, None, world.now)
     world.wait(600)
     assert len(world.sent) == 1
 
@@ -126,7 +126,7 @@ def test_a_message_that_was_on_its_way_is_not_sent_again(world):
     world.project("Magpie")
     world.set("down", "Magpie")
     world.conn.execute("UPDATE deliveries SET state = 'sending'")  # the app stopped right here
-    alerts.after_start(world.conn)
+    alerts.after_start(world.conn, None, world.now)
     world.wait(600)
     assert not world.sent
     world.set("ok", "Magpie")
@@ -290,6 +290,11 @@ def test_a_lost_key_is_told_and_harmless(world, tmp_path, monkeypatch):
     assert world.conn.execute("SELECT error FROM channels").fetchone()[0] == "unreadable"
 
 
+def test_a_lost_key_is_noticed_at_the_start(world, tmp_path):
+    alerts.after_start(world.conn, Vault(tmp_path / "other"), world.now)
+    assert tuple(world.conn.execute("SELECT error, failing_since FROM channels").fetchone()) == ("unreadable", world.now)
+
+
 # --- the real channels, against a real web server ---------------------------------------------------
 
 
@@ -398,3 +403,19 @@ def test_every_channel_and_error_has_words():
             assert text.has(key), key
     for code in ("offline", "refused", "rejected", "busy", "server", "unsure", "unreadable"):
         assert text.has(f"channel.error.{code}")
+
+
+def test_private_links_never_reach_the_log(tmp_path):
+    """Even with chatty logging, after a real request to a private link."""
+    import subprocess
+    import sys
+    code = ("import asyncio, logging; logging.basicConfig(level=logging.INFO); from app.channels import base\n"
+            "try: asyncio.run(base.post('http://127.0.0.1:9/private-token', {}))\nexcept base.NotSent: pass\n"
+            "logging.getLogger('httpx').info('HTTP Request: private-token'); logging.getLogger('app.alerts').warning('still here')")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+    assert "private-token" not in out.stdout + out.stderr and "still here" in out.stderr, out
+
+
+@pytest.mark.parametrize("words, shown", [("at fe80::1:2:3 now", "at … now"), ("[2001:db8:0:1::5]:80 x", "[…]:80 x"), ("from 12:30 to 14:15", "from 12:30 to 14:15"), ("took 01:02:03", "took 01:02:03")])
+def test_what_counts_as_an_address(words, shown):
+    assert alerts.hide(words) == shown

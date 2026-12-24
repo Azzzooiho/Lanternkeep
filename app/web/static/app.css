@@ -45,3 +45,4 @@ nav button{margin:0;border:0;padding:.6rem 0;font-weight:400;color:inherit}dialo
 @media(max-width:46rem){.parts li{grid-template-columns:1fr}}
 
 .acts select{width:auto}.acts select+button,.acts select{margin:0}.history li>div{flex:1 1 16rem}.note-text{white-space:pre-line}ol.history{list-style:none}.history p{margin:.1rem 0}
+.headline .mark{flex:none}.history li{align-items:flex-start}.card h3{margin:0}nav .quiet{color:inherit}@media(max-width:46rem){nav{gap:.2rem .85rem;font-size:1rem}}

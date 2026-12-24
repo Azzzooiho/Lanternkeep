@@ -124,7 +124,7 @@ class Checker:
             history.tidy(conn, int(self._clock()))
             reports.tidy(conn, int(self._clock()))
             incidents.tidy(conn, int(self._clock()))
-            alerts.after_start(conn)
+            alerts.after_start(conn, self._vault, int(self._clock()))
             think_at, outside_at, sending = 0.0, 0.0, {}
             rows = self._load(conn)
             while not self._stop.is_set():

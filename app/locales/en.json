@@ -242,7 +242,7 @@
   "incident.ended": "Ended",
   "incident.level": "Importance",
   "incident.cause": "{name} is the likely cause. These need it, and failed too: {names}.",
-  "incident.open": "Open {name}",
+  "incident.open": "Go to {name}",
   "incident.parts": "What failed",
   "incident.timeline": "Timeline",
   "line.failed": "{name}, {label}: {what}",

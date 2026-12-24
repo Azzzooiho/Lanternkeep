@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
+- **Problems:** failures that belong together become one problem, with the likely cause, a timeline and room for your own notes.
+- **Alerts** through Discord and ntfy, with a test button. One message when a problem starts and one when it ends.
+- **Calm by design:** minor problems come once a day, quiet hours, nothing is sent twice, and messages wait while the internet is down.
+- **Maintenance** for one project or for everything, which ends by itself.
+- **Outside watcher:** a service on the internet warns you when the machine, the power or the internet is off.
+- A failed check now gets its second try on time, after 10 seconds.
+
 ## [0.3.0]
 
 - **Projects that describe themselves:** give an address, look at what it says, and add it. Its checks and numbers appear by themselves.

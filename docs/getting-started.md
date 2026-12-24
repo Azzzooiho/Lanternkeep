@@ -52,7 +52,7 @@ sudo lanternkeep-setup-code
 
 ## 5. Add your first projects
 
-Click **Add a project** and choose **Web page**. For apps on the same machine:
+Click **Add a project** and choose **An ordinary app or website**. For apps on the same machine:
 
 | Name | Address | Text it must contain |
 |---|---|---|
@@ -60,6 +60,20 @@ Click **Add a project** and choose **Web page**. For apps on the same machine:
 | Magpie | `http://127.0.0.1:6247/alive` | `ok` |
 
 Use other numbers after the `:` if you changed the ports. `127.0.0.1` always means "this same machine".
+
+## 6. Get a message when something breaks
+
+1. Open **Settings**, then **Alert settings**.
+2. Choose **Discord** or **ntfy** and follow the steps on the page. ntfy is the quickest: a free phone app, without an account.
+3. Press **Send a test** and check that it arrives.
+
+## 7. Get warned when the server itself stops
+
+Lanternkeep can't send anything when its own machine, the power or your internet is off. A free service outside your home can.
+
+1. Open **Settings**, then **Outside watcher**, and follow the steps there. You make a free account at healthchecks.io.
+2. Press **Save and test**.
+3. Press **Test the real alarm** once. Within about 6 minutes the service should warn you.
 
 ## Later
 
@@ -72,6 +86,7 @@ Use other numbers after the `:` if you changed the ports. `127.0.0.1` always mea
 |---|---|
 | The page doesn't open | Check that your phone or computer is on the home network, not on mobile data |
 | "This page is only available on the home network" | You came in through the internet. Use your home network or Tailscale |
+| No messages arrive | Open **Settings**, then **Alert settings**. It says what is wrong. Then press **Send a test** |
 | Forgot your password, or lost your phone | `sudo lanternkeep-set-password` |
 | "Stopped: ..." while installing | Nothing was changed. The message says what to do |
 | It stopped working | `sudo journalctl -u lanternkeep -n 50` shows its last messages |

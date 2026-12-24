@@ -4,7 +4,7 @@ One page that answers: is everything in my homelab okay, and if not, what do I d
 
 It watches and explains. It never restarts, updates or changes anything it watches.
 
-**Status:** milestone 2 of 7. It can watch projects that describe themselves, web pages and scheduled jobs. It sends no alerts yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** milestone 3 of 7. It watches projects that describe themselves, web pages and scheduled jobs, and sends alerts through Discord and ntfy. It doesn't look at Proxmox itself yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Install
 
@@ -33,8 +33,8 @@ It prints the address to open and a one-time setup code. Running it again update
 | `sudo lanternkeep-uninstall` | Removes the app. Your data stays unless you choose to delete it |
 
 Backups are stored on the same machine, so copy one elsewhere now and then. The key that opens saved secrets is not in
-them. After a restore on a new machine, turn on two-step login again and type the
-tokens of your projects again.
+them. After a restore on a new machine, turn on two-step login again, and type the
+tokens of your projects, the address for alerts and the link of the outside watcher again.
 
 If it doesn't start, this shows why:
 
@@ -53,6 +53,7 @@ behind a proxy, and there is no setting to change that. With Tailscale installed
 - [Getting started](docs/getting-started.md): every step, for a complete beginner
 - [Add this to your project](docs/ADD-TO-YOUR-PROJECT.md): paste this into the plan of a new project, so it can be added in a minute
 - [The project contract](docs/contract.md): how a project describes itself
+- [Alerts](docs/alerts.md): what you hear, when, and how to add another way of sending
 - [Project files](docs/project-files.md): how the files and the browser stay in agreement
 - [Decisions](docs/decisions.md): why it is built this way
 - [Signing key](docs/signing-key.md): how releases are signed, for the owner of this project

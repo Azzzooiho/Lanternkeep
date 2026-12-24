@@ -44,6 +44,9 @@ Files belong to the app's own user, so edit them with `sudo`.
 
 At the top of the file, `depends_on = ["router"]` names the files (without `.toml`) of the projects it needs.
 
+`alerts = "minor"` decides how loud this project is: `urgent` (right away), `minor` (once a day) or `off`. Without it, "down" is
+urgent and the rest is minor, unless the project suggests something else.
+
 Checks and numbers that a project reports by itself are not in its file. They come and go with what it says.
 
 Private links and tokens are never in these files. They are entered or made in the browser.
