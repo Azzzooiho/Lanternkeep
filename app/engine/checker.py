@@ -50,8 +50,10 @@ def turned_back(conn: sqlite3.Connection, now: int) -> None:
 
 
 class Checker:
-    def __init__(self, open_db: Callable[[], sqlite3.Connection], folder: Path, clock=time.time, mono=time.monotonic):
+    def __init__(self, open_db: Callable[[], sqlite3.Connection], folder: Path, clock=time.time, mono=time.monotonic,
+                 chores: Callable[[], None] | None = None):
         self._open, self._folder, self._clock, self._mono = open_db, folder, clock, mono
+        self._chores = chores                   # slow work once an hour, such as looking for a new version
         self._due: dict[int, float] = {}        # check id: when, by a clock nobody can change
         self._seen: dict[int, str] = {}         # check id: its settings, to notice changes
         self._running: dict[int, asyncio.Task] = {}
@@ -112,6 +114,7 @@ class Checker:
         try:
             note_time(conn, int(self._clock()), starting)
             alive_at = files_at = tidy_at = self._mono()
+            chores_at, busy = self._mono() + 60, None
             projects.sync(conn, self._folder, int(self._clock()))
             history.tidy(conn, int(self._clock()))
             rows = self._load(conn)
@@ -129,6 +132,9 @@ class Checker:
                 if tick - tidy_at >= history.HOUR:
                     history.tidy(conn, now)
                     tidy_at = tick
+                if self._chores and tick >= chores_at and (busy is None or busy.done()):
+                    chores_at = tick + history.HOUR
+                    busy = asyncio.create_task(asyncio.to_thread(self._do_chores))
                 for check_id, row in rows.items():
                     if check_id not in self._running and (self._due[check_id] <= tick or check_id in self._soon):
                         self._soon.discard(check_id)
@@ -148,6 +154,12 @@ class Checker:
             db.put_setting(conn, "stopped", "1")
         finally:
             conn.close()
+
+    def _do_chores(self) -> None:
+        try:
+            self._chores()
+        except Exception:
+            log.exception("An hourly chore failed")
 
     def _load(self, conn: sqlite3.Connection) -> dict[int, sqlite3.Row]:
         """The checks to run. New and changed ones are due at once, spread a little so they don't all start together."""

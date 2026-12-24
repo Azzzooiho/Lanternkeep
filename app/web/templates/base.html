@@ -19,6 +19,7 @@
   <nav aria-label="{{ t('nav.label') }}">
     <a href="/"{% if here == 'home' %} aria-current="page"{% endif %}>{{ t('nav.home') }}</a>
     <a href="/settings"{% if here == 'settings' %} aria-current="page"{% endif %}>{{ t('nav.settings') }}</a>
+    <a href="/about"{% if here == 'about' %} aria-current="page"{% endif %}>{{ t('nav.about') }}{% if newer %} <span class="badge">{{ t('nav.newer') }}</span>{% endif %}</a>
   </nav>
 </header>
 {% endif %}

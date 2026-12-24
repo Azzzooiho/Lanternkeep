@@ -5,6 +5,7 @@ import sqlite3
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -14,13 +15,14 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import backup, projects
+from app import activity, backup, projects, updates
 from app import db as database
 from app.checks import types
 from app.checks.base import STATUSES, BadSetting, Setting
 from app.config import PRODUCT_NAME, VERSION, Config
 from app.engine.checker import Checker
-from app.web import auth, text, view
+from app.vault import Vault
+from app.web import about, account, auth, text, view
 
 HERE = Path(__file__).parent
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -44,9 +46,22 @@ def create_app(config: Config) -> FastAPI:
     first = open_db()
     try:
         database.migrate(first, lambda: backup.save(config, "before-update"))
+        updates.remember_start(first)
+        if not first.execute("SELECT 1 FROM users").fetchone():
+            auth.setup_code(config.setup_code_path)
     finally:
         first.close()
-    checker = Checker(open_db, config.project_dir)
+    vault = Vault(config.key_path)
+
+    def chores() -> None:
+        conn, now = open_db(), int(time.time())
+        try:
+            activity.tidy(conn, now)
+            updates.every_hour(config, conn, now, time.localtime(now).tm_hour)
+        finally:
+            conn.close()
+
+    checker = Checker(open_db, config.project_dir, chores=chores)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -61,15 +76,16 @@ def create_app(config: Config) -> FastAPI:
         telemetry={"auto_configure": False, "tracing": False, "metrics": False, "logs": False, "operation_spans": False})
     app.state.checker, app.state.open_db = checker, open_db
     templates = Jinja2Templates(directory=str(HERE / "templates"))
-    templates.env.globals.update(t=text.t, has=text.has, say=text.say, ago=text.ago, exact=text.exact, every=text.every,
+    templates.env.globals.update(t=text.t, has=text.has, say=text.say, ago=text.ago, outline=text.outline, exact=text.exact, every=text.every,
                                  app_name=PRODUCT_NAME, version=VERSION)
 
     # --- security -----------------------------------------------------------------------------
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        address = request.client.host if request.client else ""
-        if not config.allow_public and not auth.is_local_address(address):
+        # Also refuse visitors from outside that a proxy or tunnel lets in. There is no setting to turn this off.
+        passed_on = [a.strip() for name in ("x-forwarded-for", "x-real-ip", "cf-connecting-ip") for a in request.headers.get(name, "").split(",")]
+        if not all(auth.is_local_address(a) for a in [address_of(request), *filter(None, passed_on)]):
             return PlainTextResponse(text.t("error.not_local"), 403)
         # Scripts call their private link without a browser, so only that address skips the same-site rule.
         if request.method not in ("GET", "HEAD") and not request.url.path.startswith("/push/"):
@@ -86,6 +102,9 @@ def create_app(config: Config) -> FastAPI:
         if not request.url.path.startswith("/static/"):
             reply.headers["Cache-Control"] = "no-store"
         return reply
+
+    def address_of(request: Request) -> str:
+        return request.client.host if request.client else ""
 
     def _same_site(request: Request) -> bool:
         origin = request.headers.get("origin")
@@ -132,23 +151,14 @@ def create_app(config: Config) -> FastAPI:
 
     def page(request: Request, template: str, status: int = 200, /, **context) -> HTMLResponse:
         look = request.cookies.get(LOOK)
+        if context.get("user"):
+            conn = open_db()
+            try:
+                context["newer"] = updates.available(conn) is not None
+            finally:
+                conn.close()
         return templates.TemplateResponse(
             request, template, {"look": look if look in ("light", "dark") else "", **context}, status_code=status)
-
-    def signed_in(token: str) -> RedirectResponse:
-        reply = RedirectResponse("/", 303)
-        reply.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_LIFE, httponly=True, samesite="lax", secure=config.secure_cookie)
-        return reply
-
-    # --- account ------------------------------------------------------------------------------
-
-    def has_account(conn) -> bool:
-        return conn.execute("SELECT 1 FROM users").fetchone() is not None
-
-    def password_problem(password: str, again: str) -> str:
-        key = ("account.too_short" if len(password) < auth.MIN_PASSWORD else "account.too_long" if len(password) > 500
-               else "account.no_match" if password != again else "")
-        return text.t(key, n=auth.MIN_PASSWORD) if key else ""
 
     @app.get("/alive")
     def alive(conn: Db):
@@ -156,47 +166,6 @@ def create_app(config: Config) -> FastAPI:
         if config.run_checker and not checker.alive:
             return PlainTextResponse("the checker stopped", 503)
         return PlainTextResponse("ok")
-
-    @app.get("/start")
-    def start_form(request: Request, conn: Db):
-        return RedirectResponse("/login", 303) if has_account(conn) else page(request, "start.html")
-
-    @app.post("/start")
-    def start(request: Request, conn: Db, password: Annotated[str, Form()], again: Annotated[str, Form()], name: Annotated[str, Form()] = ""):
-        if has_account(conn):
-            return RedirectResponse("/login", 303)
-        name = name.strip()
-        problem = password_problem(password, again) if 1 <= len(name) <= 40 else text.t("start.need_name")
-        if problem:
-            return page(request, "start.html", 400, name=name, problem=problem)
-        hashed, now = auth.hash_password(password), int(time.time())
-        with database.transaction(conn):
-            if has_account(conn):  # two people pressing the button at once
-                return RedirectResponse("/login", 303)
-            user_id = conn.execute("INSERT INTO users (name, password_hash, created_at) VALUES (?, ?, ?)", (name, hashed, now)).lastrowid
-            token = auth.new_session(conn, user_id, now)
-        return signed_in(token)
-
-    @app.get("/login")
-    def login_form(request: Request, conn: Db):
-        return page(request, "login.html") if has_account(conn) else RedirectResponse("/start", 303)
-
-    @app.post("/login")
-    def login(request: Request, conn: Db, name: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""):
-        now, address = int(time.time()), request.client.host if request.client else ""
-        if auth.too_many_attempts(conn, address, now):
-            return page(request, "login.html", 429, name=name, problem=text.t("login.too_many"))
-        token = auth.log_in(conn, name, password[:500], address, now)
-        if not token:
-            return page(request, "login.html", 401, name=name, problem=text.t("login.wrong"))
-        return signed_in(token)
-
-    @app.post("/logout")
-    def logout(request: Request, conn: Db, user: User):
-        auth.log_out(conn, request.cookies[auth.COOKIE])
-        reply = RedirectResponse("/login", 303)
-        reply.delete_cookie(auth.COOKIE)
-        return reply
 
     # --- home ---------------------------------------------------------------------------------
 
@@ -283,6 +252,7 @@ def create_app(config: Config) -> FastAPI:
             problem, field = say_problem(exc)
             return check_form(request, user, 400, kind=form.get("type"), new=True, form=form, action="/projects/new", problem=problem, wrong=field)
         apply_files(conn, slug, check.key)
+        activity.note(conn, user["name"], "project_add", address_of(request), name=the_project(conn, slug)["name"])
         return RedirectResponse(f"/projects/{slug}", 303)
 
     def project_page(request, conn, user, slug: str, status: int = 200, **more):
@@ -344,6 +314,8 @@ def create_app(config: Config) -> FastAPI:
             seen, now_in_file = current_file(slug)
             return page(request, "project_form.html", 409, user=user, here="home", project=project, form=form, seen=seen,
                         problem=text.t("file.changed"), other=now_in_file)
+        if not failed:
+            activity.note(conn, user["name"], "project_edit", address_of(request), name=values["name"])
         return failed or RedirectResponse(f"/projects/{slug}", 303)
 
     @app.post("/projects/{slug}/state")
@@ -354,6 +326,8 @@ def create_app(config: Config) -> FastAPI:
         if not project["file_hash"] and state != "archived":
             projects.rebuild(conn, config.project_dir, slug)
         failed = change_file(request, conn, user, slug, "", projects.set_values({"state": "" if state == "active" else state}))
+        if not failed:
+            activity.note(conn, user["name"], f"project_{state}", address_of(request), name=project["name"])
         return failed or RedirectResponse("/archive" if state == "archived" else f"/projects/{slug}", 303)
 
     @app.get("/archive")
@@ -396,6 +370,8 @@ def create_app(config: Config) -> FastAPI:
         except projects.Changed:
             seen, now_in_file = current_file(slug)
             return check_form(request, user, 409, seen=seen, problem=text.t("file.changed"), other=now_in_file, **again)
+        if not failed:
+            activity.note(conn, user["name"], "check_edit" if old else "check_add", address_of(request), name=project["name"], check=check.label)
         return failed or RedirectResponse(f"/projects/{slug}", 303)
 
     @app.post("/projects/{slug}/checks/new")
@@ -408,17 +384,22 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/projects/{slug}/checks/{key}/remove")
     def remove_check(request: Request, conn: Db, user: User, slug: str, key: str):
-        the_check(conn, the_project(conn, slug), key)
-        return change_file(request, conn, user, slug, "", projects.drop_check(key)) or RedirectResponse(f"/projects/{slug}", 303)
+        project = the_project(conn, slug)
+        check = the_check(conn, project, key)
+        failed = change_file(request, conn, user, slug, "", projects.drop_check(key))
+        if not failed:
+            activity.note(conn, user["name"], "check_remove", address_of(request), name=project["name"], check=check["label"])
+        return failed or RedirectResponse(f"/projects/{slug}", 303)
 
     @app.post("/projects/{slug}/checks/{key}/approve")
-    def approve_check(conn: Db, user: User, slug: str, key: str, address: Annotated[str, Form()]):
+    def approve_check(request: Request, conn: Db, user: User, slug: str, key: str, address: Annotated[str, Form()]):
         project = the_project(conn, slug)
         check = the_check(conn, project, key)
         target = types()[check["type"]].target(json.loads(check["config"]))
         # Approve exactly what was on the screen, not what the file says by now.
         if target and address == f"{target[0]}:{target[1]}":
             projects.approve(conn, project["id"], int(time.time()), key)
+            activity.note(conn, user["name"], "approve", address_of(request), name=project["name"], where=address)
             checker.look_again([check["id"]])
         return RedirectResponse(f"/projects/{slug}", 303)
 
@@ -438,6 +419,7 @@ def create_app(config: Config) -> FastAPI:
                      (check["id"], auth.digest(token), now))
         # The page is drawn before the checker gets to it, and shouldn't still say there is no link.
         conn.execute("UPDATE check_state SET message = 'heartbeat.waiting' WHERE check_id = ? AND message = 'heartbeat.no_link'", (check["id"],))
+        activity.note(conn, user["name"], "link", address_of(request), name=slug)
         checker.look_again([check["id"]])
         return project_page(request, conn, user, slug, link=f"{request.url.scheme}://{request.url.netloc}/push/{token}", link_for=check["label"])
 
@@ -479,22 +461,8 @@ def create_app(config: Config) -> FastAPI:
             reply.delete_cookie(LOOK)
         return reply
 
-    @app.post("/settings/password")
-    def settings_password(request: Request, conn: Db, user: User, current: Annotated[str, Form()] = "",
-                          password: Annotated[str, Form()] = "", again: Annotated[str, Form()] = ""):
-        stored = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()[0]
-        now, address = int(time.time()), request.client.host if request.client else ""
-        if auth.too_many_attempts(conn, address, now):
-            return settings_page(request, conn, user, 429, problem=text.t("login.too_many"))
-        if not auth.check_password(current[:500], stored):
-            conn.execute("INSERT INTO login_attempts (address, at) VALUES (?, ?)", (address, now))
-            return settings_page(request, conn, user, 400, problem=text.t("account.wrong_current"))
-        if problem := password_problem(password, again):
-            return settings_page(request, conn, user, 400, problem=problem)
-        auth.set_password(conn, user["id"], password)
-        reply = signed_in(auth.new_session(conn, user["id"], now))
-        reply.headers["location"] = "/settings?saved=1"
-        return reply
-
+    common = SimpleNamespace(config=config, vault=vault, page=page, Db=Db, User=User, address=address_of, settings_page=settings_page)
+    account.routes(app, common)
+    about.routes(app, common)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     return app

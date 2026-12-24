@@ -18,7 +18,8 @@ systemctl is-active lanternkeep
 test "$(stat -c '%U %a' "$DATA")" = "lanternkeep 700"
 
 step "an account and a project"
-post -d 'name=sam&password=long enough pw&again=long enough pw' "$URL/start"
+post -d "code=$(cat "$DATA/setup-code")&name=sam&password=long enough pw&again=long enough pw" "$URL/start"
+test ! -e "$DATA/setup-code"
 post --data-urlencode "url=$URL/alive" -d 'type=web&name=Itself&text=&affects=&every=30s&slow_ms=3000&timeout=10&codes=200-399' "$URL/projects/new"
 test "$(count)" = 1
 

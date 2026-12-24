@@ -1,4 +1,4 @@
-"""Command line: serve, migrate, backup, restore, stats, set-password."""
+"""Command line: serve, migrate, backup, restore, stats, set-password, setup-code."""
 from __future__ import annotations
 
 import argparse
@@ -6,7 +6,7 @@ import getpass
 import sys
 from pathlib import Path
 
-from app import backup, db
+from app import activity, backup, db
 from app.config import PRODUCT_NAME, VERSION, load_config
 
 
@@ -21,6 +21,7 @@ def main() -> int:
     commands.add_parser("restore", help="go back to a backup (stop the app first)").add_argument("file", type=Path)
     commands.add_parser("stats", help="show memory and disk use")
     commands.add_parser("set-password", help="choose a new password if you forgot yours")
+    commands.add_parser("setup-code", help="show the code for creating the first account")
     args = parser.parse_args()
     config = load_config()
 
@@ -41,6 +42,9 @@ def main() -> int:
         print("Everything is back to how it was in that backup.")
         if saved:
             print(f"What you had just now was saved first, in {saved}.")
+        if lost_secrets(config):
+            print("This backup comes from another machine, so its encrypted secrets can't be read here. "
+                  "Two-step login was turned off. Turn it on again under Settings.")
         return 0
     if args.command == "stats":
         return stats(config)
@@ -56,9 +60,35 @@ def main() -> int:
         if args.command == "migrate":
             print(f"Applied {db.migrate(conn, lambda: backup.save(config, 'before-update'))} database change(s).")
             return 0
-        return new_password(conn)
+        return setup_code(config, conn) if args.command == "setup-code" else new_password(conn)
     finally:
         conn.close()
+
+
+def lost_secrets(config) -> bool:
+    """After a restore on a new machine nobody could log in with a two-step secret that can't be read."""
+    from app.vault import Unreadable, Vault
+    from app.web import auth
+
+    conn, lost = db.connect(config.db_path), False
+    try:
+        for user in conn.execute("SELECT id, totp_sealed FROM users WHERE totp_sealed <> ''").fetchall():
+            try:
+                Vault(config.key_path).open(user["totp_sealed"], f"totp:{user['id']}")
+            except Unreadable:
+                auth.turn_off_two_step(conn, user["id"])
+                lost = True
+    finally:
+        conn.close()
+    return lost
+
+
+def setup_code(config, conn) -> int:
+    from app.web import auth
+
+    if not conn.execute("SELECT 1 FROM users").fetchone():
+        print(auth.setup_code(config.setup_code_path))
+    return 0
 
 
 def new_password(conn) -> int:
@@ -74,6 +104,10 @@ def new_password(conn) -> int:
         return 1
     auth.set_password(conn, user["id"], password)
     print("Done. Every device has been signed out.")
+    if conn.execute("SELECT totp_sealed FROM users WHERE id = ?", (user["id"],)).fetchone()[0]:
+        auth.turn_off_two_step(conn, user["id"])
+        print("Two-step login was turned off, in case you lost your phone too. Turn it on again under Settings.")
+    activity.note(conn, "", "password_command")
     return 0
 
 

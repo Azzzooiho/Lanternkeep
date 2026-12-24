@@ -31,3 +31,6 @@ button,.button{display:inline-block;font:inherit;font-weight:600;min-height:2.75
 summary{cursor:pointer;padding:.6rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:.5rem;padding:.7rem;font-size:.92rem}code{overflow-wrap:anywhere}
 @media(max-width:46rem){.list li{grid-template-columns:1fr}dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:.5rem}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.badge{display:inline-block;background:var(--accent);color:var(--on);border-radius:1rem;padding:.05rem .55rem;font-size:.8rem;font-weight:600}
+.qr{display:block;border-radius:.5rem;max-width:100%}.steps{padding-left:1.4rem}.steps>li{margin:1rem 0}.codes{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:.6rem;font-size:1.15rem}
+nav{flex-wrap:wrap}

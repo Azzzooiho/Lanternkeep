@@ -26,6 +26,21 @@ def t(key: str, **args) -> str:
     return words.get(key, key).format_map({"app": PRODUCT_NAME, **args})
 
 
+def outline(notes: str) -> list[tuple[str, str]]:
+    """Release notes as plain lines: headings, points and paragraphs. Whatever else is in there stays ordinary text."""
+    found: list[tuple[str, str]] = []
+    for line in notes.replace("**", "").replace("`", "").splitlines():
+        kind = "head" if line.startswith("#") else "point" if line.startswith(("- ", "* ")) else "text"
+        words = line.lstrip("#-* ").strip()
+        if not words:
+            found.append(("gap", ""))
+        elif kind == "text" and found and found[-1][0] in ("point", "text"):  # a wrapped line
+            found[-1] = (found[-1][0], f"{found[-1][1]} {words}")
+        else:
+            found.append((kind, words))
+    return [f for f in found if f[0] != "gap"]
+
+
 def spell(length: int) -> str:
     """A length of time in words, rounded down to its biggest unit."""
     for size, unit in ((86400, "days"), (3600, "hours"), (60, "minutes")):

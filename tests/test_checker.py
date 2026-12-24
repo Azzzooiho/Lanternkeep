@@ -121,16 +121,18 @@ def test_the_checker_survives_its_own_trouble(conn, config, running, monkeypatch
 
 
 def test_backup_and_restore(conn, config, tmp_path):
-    conn.execute("INSERT INTO users VALUES (1, 'sam', 'x', 0)")
+    import tarfile
+    conn.execute("INSERT INTO users (id, name, password_hash, created_at) VALUES (1, 'sam', 'x', 0)")
     add(conn, config, "Demo", "http://demo.lan/")
-    (config.data_dir / "secrets.json").write_text('{"a": 1}')
+    config.key_path.write_bytes(b"k" * 32)
     saved = backup.save(config)
     assert saved.stat().st_mode & 0o777 == 0o600
     add(conn, config, "Later", "http://later.lan/")
-    (config.data_dir / "secrets.json").write_text("{}")
     before = backup.restore(config, saved)
     assert before and conn.execute("SELECT count(*) FROM projects").fetchone()[0] == 1
-    assert [p.name for p in config.project_dir.glob("*.toml")] == ["demo.toml"] and (config.data_dir / "secrets.json").read_text() == '{"a": 1}'
+    assert [p.name for p in config.project_dir.glob("*.toml")] == ["demo.toml"] and config.key_path.read_bytes() == b"k" * 32
+    with tarfile.open(saved) as tar:
+        assert sorted(tar.getnames()) == ["app.db", "projects/demo.toml"]  # never the key that opens the secrets
     empty = Config(data_dir=tmp_path / "other")  # moving to a new machine
     backup.restore(empty, before)
     assert len(list(empty.project_dir.glob("*.toml"))) == 2
@@ -140,7 +142,7 @@ def test_backup_and_restore(conn, config, tmp_path):
 def test_bad_backups_change_nothing(conn, config, tmp_path):
     import io
     import tarfile
-    conn.execute("INSERT INTO users VALUES (1, 'sam', 'x', 0)")
+    conn.execute("INSERT INTO users (id, name, password_hash, created_at) VALUES (1, 'sam', 'x', 0)")
     evil = tmp_path / "evil.tar.gz"
     with tarfile.open(evil, "w:gz") as tar:
         info = tarfile.TarInfo("projects/../../../evil.toml")

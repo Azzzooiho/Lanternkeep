@@ -1,4 +1,4 @@
-"""One file with everything needed to come back: the database, the project files and the project tokens."""
+"""One file with everything needed to come back: the database, and the project files. Never the key that opens the secrets."""
 from __future__ import annotations
 
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 from app import db
 from app.config import Config
 
-MEMBER = re.compile(r"app\.db|secrets\.json|projects/[a-z0-9][a-z0-9-]{0,39}\.toml")
+MEMBER = re.compile(r"app\.db|projects/[a-z0-9][a-z0-9-]{0,39}\.toml")
 KEEP_AUTOMATIC = 5
 
 
@@ -38,8 +38,8 @@ def save(config: Config, label: str = "manual", folder: Path | None = None) -> P
                 origin.close()
             with tarfile.open(partial, "w:gz", compresslevel=6) as tar:
                 tar.add(copy_path, "app.db")
-                for path in [config.data_dir / "secrets.json", *sorted(config.project_dir.glob("*.toml"))]:
-                    name = path.name if path.parent == config.data_dir else f"projects/{path.name}"
+                for path in sorted(config.project_dir.glob("*.toml")):
+                    name = f"projects/{path.name}"
                     if MEMBER.fullmatch(name) and path.is_file():
                         tar.add(path, name)
             os.replace(partial, target)
@@ -105,10 +105,4 @@ def restore(config: Config, source: Path) -> Path | None:
         for name, path in wanted.items():
             path.chmod(0o600)
             os.replace(path, config.project_dir / name)
-        secret = config.data_dir / "secrets.json"
-        if (work / "secrets.json").exists():
-            (work / "secrets.json").chmod(0o600)
-            os.replace(work / "secrets.json", secret)
-        else:
-            secret.unlink(missing_ok=True)
     return saved

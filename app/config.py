@@ -7,7 +7,8 @@ from pathlib import Path
 
 # The only place the product name is written for the app. scripts/common.sh has the one for the scripts.
 PRODUCT_NAME = "Lanternkeep"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+REPO = "Azzzooiho/lanternkeep"  # also in packaging/install.sh
 DEFAULT_PORT = 5268  # also in scripts/common.sh
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (homelab monitor)"
 
@@ -33,9 +34,10 @@ class Config:
     data_dir: Path
     host: str = "0.0.0.0"
     port: int = DEFAULT_PORT
-    allow_public: bool = False
     secure_cookie: bool = False
     run_checker: bool = True
+    update_dir: Path = Path(f"/var/lib/{PRODUCT_NAME.lower()}-update")          # the update helper writes here, we only read
+    update_socket: Path = Path(f"/run/{PRODUCT_NAME.lower()}-update.sock")
 
     @property
     def db_path(self) -> Path:
@@ -44,6 +46,15 @@ class Config:
     @property
     def backup_dir(self) -> Path:
         return self.data_dir / "backups"
+
+    @property
+    def key_path(self) -> Path:
+        """Encrypts the secrets in the database. Never part of a backup."""
+        return self.data_dir / "secret.key"
+
+    @property
+    def setup_code_path(self) -> Path:
+        return self.data_dir / "setup-code"
 
     @property
     def project_dir(self) -> Path:
@@ -61,6 +72,5 @@ def load_config() -> Config:
         data_dir=Path(values.get("APP_DATA_DIR") or "data").resolve(),
         host=values.get("APP_HOST") or "0.0.0.0",
         port=int(values.get("APP_PORT") or DEFAULT_PORT),
-        allow_public=flag("APP_ALLOW_PUBLIC"),
         secure_cookie=flag("APP_SECURE_COOKIE"),
     )

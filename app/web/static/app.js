@@ -14,3 +14,20 @@ if (live) {
   if (live.querySelector('.is-unknown')) setTimeout(ask, 1500);
 }
 document.getElementById('link')?.addEventListener('focus', e => e.target.select());
+
+/* While an update runs, this server goes away for a moment. Keep asking, then show how it ended. */
+const updating = document.getElementById('updating');
+if (updating) {
+  const words = document.getElementById('progress'), started = Date.now();
+  const look = async () => {
+    try {
+      const reply = await fetch('/about/progress', { cache: 'no-store', redirect: 'manual' });
+      if (!reply.ok) throw new Error();
+      const state = await reply.json();
+      if (!state.busy) { location.replace('/about'); return; }
+      words.textContent = state.words;
+    } catch { words.textContent = Date.now() - started > 300000 ? updating.dataset.long : updating.dataset.away; }
+    setTimeout(look, 2000);
+  };
+  setTimeout(look, 1500);
+}

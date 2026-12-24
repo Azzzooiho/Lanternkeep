@@ -48,6 +48,13 @@ The program itself takes 39 MB per version, and the newest two are kept.
 - Hearthkeep and Magpie can only be watched from the outside until they support the contract (milestone 2).
 - Backups stay on the same machine.
 
+## Milestone 1b so far
+
+- Written: setup code, argon2id passwords, two-step login, encrypted secrets, activity log, About page. They still need
+  their own tests and a look in the browser.
+- Not started: signed releases, the new installer, the update helper behind "Update now", and the beginner's guide.
+  Until then "Update now" says the helper didn't answer.
+
 ## Next
 
 Milestone 1b, then 2. Still useful to know: the Proxmox version, and any other VM or app to watch.

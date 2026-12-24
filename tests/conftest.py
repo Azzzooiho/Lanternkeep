@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.config import Config
+from app.web import auth
 from app.web.app import create_app
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -123,8 +124,8 @@ def browser(config):
 
 
 @pytest.fixture
-def signed_in(browser):
-    reply = browser.post("/start", data={"name": "sam", "password": PASSWORD, "again": PASSWORD})
+def signed_in(browser, config):
+    reply = browser.post("/start", data={"code": auth.setup_code(config.setup_code_path), "name": "sam", "password": PASSWORD, "again": PASSWORD})
     assert reply.status_code == 200
     return browser
 
