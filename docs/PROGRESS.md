@@ -5,7 +5,7 @@
 | 1 | Foundations: database, login, web page and heartbeat checks, plain list, install, update, backup, restore | Approved |
 | 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | Approved |
 | 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Approved |
-| 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Built, waiting for review |
+| 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Approved |
 | 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks | Not started |
 | 5 | The settlement, wording, wall mode | Not started |
 | 6 | Uptime, disk prediction, weekly report, friends' page | Not started |
@@ -20,6 +20,7 @@
   key (made by the owner), a small root helper for updates, and one pull request per milestone.
 - 2026-12-24: milestone 1b.
 - 2026-12-24: milestone 2, and the visual direction **Valley** (see [visual/index.html](visual/index.html)), to be built in milestone 5.
+- 2026-12-24: milestone 3.
 - Still needed: any change to Hearthkeep, Magpie or Proxmox.
 
 ## What was tested
@@ -70,7 +71,7 @@ With milestone 3: 81 MB with 3 projects and 97 MB with 30 (highest: 98), and 0.2
 
 ## Next
 
-1. The owner reviews milestone 3, merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
+1. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
    ([signing-key.md](signing-key.md)).
 2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.4.0.
 3. On the VM: a real test message, and a real alarm test of the outside watcher.
