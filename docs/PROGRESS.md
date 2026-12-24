@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 | Foundations: database, login, web page and heartbeat checks, plain list, install, update, backup, restore | Approved |
 | 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | Approved |
-| 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | **Built, waiting for the owner's review and the choice of a direction** |
+| 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Approved |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Not started |
 | 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks | Not started |
 | 5 | The settlement, wording, wall mode | Not started |
@@ -19,7 +19,8 @@
   GitHub project to `lanternkeep` before the first release (done by the owner), the AGPL-3.0 licence, a separate signing
   key (made by the owner), a small root helper for updates, and one pull request per milestone.
 - 2026-12-24: milestone 1b.
-- Still needed: milestone 2, the visual direction (three to choose from in [visual/index.html](visual/index.html)), and any change to Hearthkeep, Magpie or Proxmox.
+- 2026-12-24: milestone 2, and the visual direction **Valley** (see [visual/index.html](visual/index.html)), to be built in milestone 5.
+- Still needed: any change to Hearthkeep, Magpie or Proxmox.
 
 ## What was tested
 
@@ -61,9 +62,8 @@ With milestone 2, a full minute with 30 projects takes 0.7% of one core and 92 M
 
 ## Next
 
-1. The owner reviews milestone 2 and chooses a visual direction.
-2. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
+1. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
    ([signing-key.md](signing-key.md)).
-3. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.3.0.
-4. Milestone 3. It needs `discord.com`, `ntfy.sh` and `hc-ping.com` to be reachable from the work environment for real tests.
+2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.3.0.
+3. Milestone 3. It needs `discord.com`, `ntfy.sh` and `hc-ping.com` to be reachable from the work environment for real tests.
    Still useful to know: the Proxmox version, and any other VM or app to watch.
