@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t('activity.title') }}{% endblock %}
-{% block body %}<h1>{{ t('activity.title') }}</h1><p>{{ t('activity.about') }}</p>
-{% if found %}<ul class="history">{% for a in found %}<li><strong>{{ a.who or app_name }}</strong> <span>{{ say('act.' ~ a.what, a.args) }}</span> <span class="hint">{{ exact(a.at) }}{% if a.address %} · {{ t('activity.from', address=a.address) }}{% endif %}</span></li>{% endfor %}</ul>
-{% else %}<p>{{ t('activity.empty') }}</p>{% endif %}<p><a href="/settings">{{ t('nav.back') }}</a></p>{% endblock %}

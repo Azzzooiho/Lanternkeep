@@ -1,12 +1,5 @@
-.env
-.env.*
-!.env.example
-*.db
-*.db-*
-/data/
-/backups/
 __pycache__/
-.venv/
-*.egg-info/
-/build/
 .pytest_cache/
+.venv/
+/data/
+.env

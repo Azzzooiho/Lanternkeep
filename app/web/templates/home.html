@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t('nav.home') }}{% endblock %}{% set shape = "wide-page" %}
-{% block body %}<div class="home"><div class="view">{% include "_sky.html" %}{% include "_scene.html" %}</div>
-<div class="side"><div id="live" hx-get="/list?sort={{ sort }}" hx-include="#scene-seen" hx-trigger="tick from:body" hx-swap="innerHTML">{% include "_list.html" %}</div>
-<p class="acts"><a class="button" href="/projects/new">{{ t('project.add') }}</a>{% if projects|length > 1 %}<a class="button quiet" href="/arrange">{{ t('arrange.title') }}</a>{% endif %}{% if projects %}<a class="button quiet" href="/wall">{{ t('wall.title') }}</a>{% endif %}</p></div></div>{% endblock %}

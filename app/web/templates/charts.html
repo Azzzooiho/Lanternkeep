@@ -1,5 +1,0 @@
-{% extends "base.html" %}{% import "_macros.html" as m %}
-{% block title %}{{ check.label }}{% endblock %}
-{% block body %}<p><a href="/projects/{{ project.slug }}">{{ project.name }}</a></p><h1>{{ check.label }}</h1>
-<p class="choose">{% for d in choices %}<a href="?days={{ d }}"{% if d == days %} aria-current="true"{% endif %}>{{ t('chart.days.' ~ d) }}</a>{% endfor %}</p>
-<div class="charts">{% for c in charts %}{{ m.chart(c) }}{% else %}<p>{{ t('chart.none') }}</p>{% endfor %}</div>{% endblock %}
