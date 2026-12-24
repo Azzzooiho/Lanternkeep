@@ -15,7 +15,7 @@ if [ -n "${OLD:-}" ]; then
   curl -fsSL https://raw.githubusercontent.com/Azzzooiho/lanternkeep/v0.6.0/packaging/install.sh | docker exec -i "$name" bash
   docker exec "$name" systemctl is-active lanternkeep.service lanternkeep-update.socket lanternkeep-docker.timer
 fi
-docker exec -i -e OLD="${OLD:-}" "$name" bash -s <<'INSIDE'
+docker exec -i -e OLD="${OLD:-}" -e COCKPIT="${COCKPIT:-}" "$name" bash -s <<'INSIDE'
 set -euo pipefail
 fail() { echo "FAILED: $*"; journalctl -u lanternkeep -n 20 --no-pager; exit 1; }
 U=http://127.0.0.1:5268 D=/var/lib/lanternkeep
@@ -32,11 +32,33 @@ if [ -n "$OLD" ]; then
   [ "$(cd $D && find . -name '*.db' -o -name '*.toml' -o -name .env | sort)" = "$before" ] || fail "old data is gone"
 fi
 left="$(ls /etc/systemd/system /usr/local/bin | grep '^lanternkeep' | sort | xargs)"
-[ "$left" = "lanternkeep-password lanternkeep.service" ] || fail "left behind: $left"
+[ "$left" = "lanternkeep-password lanternkeep-update.path lanternkeep-update.service lanternkeep.service" ] || fail "left behind: $left"
 echo "== update"
 SOURCE=/hub bash /hub/install.sh | tee /tmp/out
 grep -q "as before, on port 5268" /tmp/out || fail "the update asks for a password again"
 curl -fsS -b /tmp/c $U/ | grep -q magpie.lan || fail "the update lost the app or the login"
+echo "== update button"
+state() { for _ in $(seq 120); do s="$(curl -fs -b /tmp/c $U/updating/state || true)"; [ -z "$s" ] || [ "$s" = busy ] || break; sleep 0.5; done; echo "$s"; }
+press() { sleep 1; page="$(curl -fsS -o /dev/null -w '%{redirect_url}' -b /tmp/c -X POST $U/update)"; [ "$(state)" = "$1" ] || { journalctl -u lanternkeep-update -n 30 --no-pager; fail "the button says $(state), not $1"; }; curl -fsS -b /tmp/c "$page" | grep -q "$2" || fail "no '$2' after pressing"; }
+cp -R /hub /tmp/new
+mkdir /etc/systemd/system/lanternkeep-update.service.d
+printf '[Service]\nEnvironment=SOURCE=/tmp/new\n' > /etc/systemd/system/lanternkeep-update.service.d/test.conf
+systemctl daemon-reload
+press "done" "already had the newest"
+echo "/* newer */" >> /tmp/new/static/hub.css
+press "done" "new version is running"
+grep -q newer /opt/lanternkeep/static/hub.css || fail "the button didn't install the new version"
+echo "raise SystemExit('broken on purpose')" >> /tmp/new/village.py
+press failed "didn't work"
+curl -fsS -b /tmp/c $U/ | grep -q magpie.lan || fail "the old version didn't come back"
+rm -r /etc/systemd/system/lanternkeep-update.service.d
+if [ -n "$COCKPIT" ]; then
+  echo "== terminal"
+  curl -fsS -b /tmp/c $U/terminal | grep -q "isn't on this server yet" || fail "no steps for the terminal"
+  command="$(cd /opt/lanternkeep && python3 -c 'import hub; print(hub.COCKPIT_INSTALL.replace("sudo ", ""))')"
+  DEBIAN_FRONTEND=noninteractive bash -c "$command" </dev/null >/tmp/apt 2>&1 || { tail -5 /tmp/apt; fail "Cockpit doesn't install"; }
+  curl -fsS -b /tmp/c $U/terminal | grep -q "https://127.0.0.1:9090/system/terminal" || fail "the hub doesn't find Cockpit"
+fi
 echo "== crash"
 systemctl kill -s KILL lanternkeep; sleep 5
 curl -fsS $U/alive | grep -qx ok || fail "it doesn't come back"

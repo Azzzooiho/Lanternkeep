@@ -13,7 +13,7 @@ from itertools import count
 # Width, wall height, roof height and depth.
 KINDS = {"cottage": (56, 30, 26, 24), "tower": (32, 78, 28, 16), "barn": (70, 34, 34, 30), "mill": (36, 58, 20, 16), "inn": (66, 56, 26, 26),
          "forge": (58, 36, 20, 26), "library": (60, 46, 0, 24), "house": (46, 50, 24, 22), "hall": (78, 40, 16, 22)}
-LIT, DARK = "light-dark(#ffdf7e,#ffe2a0)", "light-dark(#49565a,#0a191c)"
+LIT, DARK = "light-dark(#ffdf7e,#ffe2a0)", "light-dark(#5b4a42,#150b08)"
 
 
 def ld(day: str, night: str) -> str:
@@ -34,7 +34,7 @@ def poly(points, fill: str, more: str = "") -> str:
 def fog(width: float, height: float) -> str:
     puffs = ((-.3, -.2, .55), (.28, -.36, .6), (-.05, -.62, .5), (.05, -.08, .75))
     return '<g class="fog">' + "".join(
-        f'<ellipse cx="{x * width:.0f}" cy="{y * height:.0f}" rx="{r * width:.0f}" ry="{height * .2:.0f}" fill="light-dark(#f7faf3,#9db4b3)" opacity=".66"/>' for x, y, r in puffs) + "</g>"
+        f'<ellipse cx="{x * width:.0f}" cy="{y * height:.0f}" rx="{r * width:.0f}" ry="{height * .2:.0f}" fill="light-dark(#fffaf0,#b9a294)" opacity=".66"/>' for x, y, r in puffs) + "</g>"
 
 
 @lru_cache(maxsize=512)
@@ -62,7 +62,7 @@ def house(kind: str, hue: int, status: str) -> str:
         c = x + w * .72 + d * .5
         o.append(f'<path d="M{c} {-h - roof_h - 17}h11v30h-11z" fill="{side}"/><path d="M{c - 2} {-h - roof_h - 20}h15v5h-15z" fill="{roof}"/>')
         if on:
-            o.append(f'<path d="M{c + 5} {-h - roof_h - 22}c-7-9 8-13 1-23s9-13 3-22" stroke="light-dark(#fff,#9fb8b4)" stroke-width="5" opacity=".4" fill="none" stroke-linecap="round"/>')
+            o.append(f'<path d="M{c + 5} {-h - roof_h - 22}c-7-9 8-13 1-23s9-13 3-22" stroke="light-dark(#fff,#c4a895)" stroke-width="5" opacity=".4" fill="none" stroke-linecap="round"/>')
     if kind == "mill":
         sail = "".join(f'<path transform="rotate({a})" d="M-2 0h4v-44h-4zM2-10h11v-33H2z" fill="light-dark(#fffaf0,#c9d6cf)" opacity=".92"/>' for a in (45, 135, 225, 315))
         o.append(f'<g transform="translate({x + w / 2} {-h - 3})"><g{" class=" + chr(34) + "sails" + chr(34) if on else ""}>{sail}</g><circle r="5" fill="{roof}"/></g>')
@@ -118,9 +118,9 @@ class Shape:
 
 SHAPES = {
     "phone": Shape(((3, 1), (3, 2), (5, 2), (5, 3), (5, 4), (5, 5), (5, 6)), (0, 1), .32, 1.2, 0, 370, 12),
-    "desk": Shape(((5, 1), (7, 1), (7, 2), (9, 2), (9, 3), (11, 3), (13, 3)), (2, 1), .3, 2.1, 1.6, 1150, 16),
+    "desk": Shape(((5, 1), (7, 1), (7, 2), (9, 2), (9, 3), (11, 3), (13, 3)), (2, 1), .3, 2.1, 1.45, 1150, 15),
 }
-LAND = (("#83a37f", "#1f4a4b"), ("#739968", "#1a4244"), ("#658d62", "#163a3d"), ("#578159", "#123235"), ("#4b7551", "#0f2b2e"), ("#416a4a", "#0c2528"))
+LAND = (("#93a06b", "#423527"), ("#84945f", "#392f22"), ("#768855", "#30281d"), ("#697c4c", "#2a1f19"), ("#5d7045", "#241a15"), ("#52653e", "#1f1612"))
 
 
 def rnd(n: float) -> float:
@@ -144,6 +144,13 @@ def cells(shape: str, most: int) -> tuple[tuple[tuple[int, int], ...], int, int]
             return tuple(spots), columns, rows
 
 
+CLEARING = 104  # room for the campfire in front of the last terrace
+
+
+def fire_size(columns: int) -> float:
+    return min(1.7, max(.85, columns * WIDE / 760))
+
+
 def ground(row: int, x: float) -> float:
     """How high the terrace is at x. The same for ever, whatever is in view."""
     i, k = x * .0085, row * 1.7 + .6
@@ -154,10 +161,11 @@ def _ridge(points, bottom: float, fill: str) -> str:
     return f'<path d="M{points[0][0]:.0f} {bottom:.0f}' + "".join(f"L{x:.0f} {y:.1f}" for x, y in points) + f'V{bottom:.0f}z" fill="{fill}"/>'
 
 
-LEAF, LEAF_SHADE = ld("#3f6e4e", "#133a3b"), ld("#315a40", "#0b2a2c")
+LEAF, LEAF_SHADE = ld("#5c7443", "#2f3324"), ld("#4a6137", "#22261b")
 ROOF, ROOF_SHADE, SLIT = ld("#b04c32", "#c4654a"), ld("#8a3824", "#8c4234"), ld("#6d5a45", "#ffe2a0")
-SUN, STARS, MOON = ld("#fff6dc", "transparent"), ld("transparent", "#e9fbf0"), ld("transparent", "#f3f7dc")
-PATH = ld("#e9ddb4", "#5d8b80")
+SUN, STARS, MOON = ld("#fff6dc", "transparent"), ld("transparent", "#fff0d8"), ld("transparent", "#ffeccb")
+PATH = ld("#f0dcae", "#a67a52")
+CLOUD, FLY, SNOW = ld("#fffaf0", "transparent"), ld("transparent", "#ffe08a"), ld("#ffffff", "#fff3e2")
 
 
 def _tree(x: float, y: float, k: float) -> str:
@@ -166,7 +174,7 @@ def _tree(x: float, y: float, k: float) -> str:
 
 
 def _tower(x: float, y: float, k: float) -> str:
-    wood, stone, shade = ld("#6d5a45", "#1b3a3c"), ld("#e6dcc4", "#7ea099"), ld("#c3b797", "#4d716d")
+    wood, stone, shade = ld("#6d5a45", "#3a241b"), ld("#ecdcc0", "#b0917a"), ld("#cdb795", "#77594a")
     return (f'<g transform="translate({x:.0f} {y:.0f}) scale({k:.3f})"><g class="beam"><path d="M0-168L430-236v112z" fill="url(#ray)"/><path d="M0-168L-340-215v84z" fill="url(#ray2)"/></g>'
             f'<circle cy="-166" r="62" fill="url(#pool)"/><path d="M-90 26C-50-22 50-22 94 26z" fill="{ld(*LAND[0])}"/><path d="M-19 0l6-142h26l6 142z" fill="{stone}"/><path d="M4 0l1-142h8l6 142z" fill="{shade}"/>'
             f'<path d="M-20-142h40l-5-10h-30z" fill="{wood}"/><path d="M-12-178h24v26h-24z" fill="#ffeeb5"/><path d="M-12-178v26M0-178v26M12-178v26" stroke="{wood}" stroke-width="2.5"/>'
@@ -191,10 +199,38 @@ def lines_of(name: str, room: int) -> list[str]:
     return [x if len(x) <= room else x[:room - 1].rstrip() + "…" for x in lines]
 
 
+def _campfire(x: float, y: float, k: float) -> str:
+    """Logs, stones, two seats and a sleeping cat. The page puts a living fire on top; the drawn flame is for browsers that can't."""
+    stones = "".join(poly([(a - 7, b + 4), (a - 5, b - 4), (a + 3, b - 5), (a + 8, b + 1), (a + 6, b + 5)], ld("#a39786", "#5d4a40")) for a, b in ((-30, 3), (-19, 9), (-4, 12), (12, 11), (26, 6), (34, 0)))
+    bark, cut = ld("#7a5230", "#4e2f1c"), ld("#d9b07a", "#a87546")
+
+    def seat(a: float, b: float, w: float) -> str:
+        return (f'<ellipse cx="{a + w / 2}" cy="{b + 8}" rx="{w * .56}" ry="6" fill="#000" opacity=".2"/><path d="M{a} {b - 7}h{w}v14h-{w}z" fill="{bark}"/>'
+                f'<ellipse cx="{a}" cy="{b}" rx="4" ry="7" fill="{bark}"/><ellipse cx="{a + w}" cy="{b}" rx="4" ry="7" fill="{cut}"/><ellipse cx="{a + w}" cy="{b}" rx="1.800" ry="3.200" fill="{bark}"/>')
+    fur, stripe = ld("#d98a4a", "#c9773a"), ld("#a85f2a", "#8f4d22")
+    cat = (f'<g transform="translate(78 8)"><ellipse cx="2" cy="6" rx="24" ry="5" fill="#000" opacity=".2"/><g class="cat"><path d="M-18 5c-3-14 8-20 20-19s20 9 17 19z" fill="{fur}"/>'
+           f'<path d="M4-14l3 7M11-12l2 7M-3-13l1 6" stroke="{stripe}" stroke-width="2.500" stroke-linecap="round"/></g><path d="M-22-9l3 4 5-1 4-4 2 8c0 6-4 8-9 8s-8-3-7-8z" fill="{fur}"/>'
+           f'<path d="M-18.500 0q1.500 1.500 3 0M-12.500 0q1.500 1.500 3 0" stroke="#3a1d10" fill="none" stroke-linecap="round"/><path d="M19 3c4 5-14 5-26 3" stroke="{stripe}" stroke-width="5" fill="none" stroke-linecap="round"/></g>')
+    return (f'<g transform="translate({x:.0f} {y:.0f}) scale({k:.2f})"><ellipse cy="4" rx="190" ry="46" fill="url(#firelight)" class="glow"/><ellipse cy="6" rx="112" ry="21" fill="{PATH}" opacity=".35"/>'
+            f'{seat(-112, 2, 52)}{cat}<path d="M-25 6L20-6l4 6L-21 12z" fill="{bark}"/><path d="M25 6L-20-6l-4 6L21 12z" fill="{ld("#69452a", "#402516")}"/><ellipse cx="-23" cy="9" rx="3" ry="4" fill="{cut}"/><ellipse cx="23" cy="9" rx="3" ry="4" fill="{cut}"/>'
+            f'<g class="flame"><path d="M-17 2c-6-22 9-26 10-50 10 10 9 18 13 24 3-4 3-8 3-11 10 14 13 27 7 37z" fill="#f07a24"/><path d="M-9 2c-3-13 6-16 8-29 8 9 12 20 7 29z" fill="#ffd36b"/></g>{stones}</g>')
+
+
+def _life(left: float, top: float, width: float, tall: float, k: float) -> str:
+    """Clouds and birds by day, fireflies and a shooting star by night, and snow that only shows in December."""
+    clouds = "".join(f'<g transform="translate({left + width * a:.0f} {top + tall * b:.0f}) scale({k * c:.2f})"><g class="cloud"><path d="M-60 0a16 16 0 0 1 14-22 26 26 0 0 1 48-8 20 20 0 0 1 34 8 14 14 0 0 1 8 22z" fill="{CLOUD}" opacity=".75"/></g></g>'
+                     for a, b, c in ((.36, .13, 1), (.9, .09, .7)))
+    birds = f'<g transform="translate({left + width * .5:.0f} {top + tall * .16:.0f}) scale({k:.2f})"><path class="birds" d="M0 0q6-7 12 0 6-7 12 0M34 12q5-6 10 0 5-6 10 0M22-14q4-5 8 0 4-5 8 0" fill="none" stroke="{ld("#6d4a3a", "transparent")}" stroke-width="2" stroke-linecap="round"/></g>'
+    flies = "".join(f'<g transform="translate({left + width * (.05 + .9 * rnd(i + 40)):.0f} {top + tall * (.62 + .34 * rnd(i + 60)):.0f})"><circle class="fly f{i % 5}" r="{2.2 * max(k, .8):.1f}" fill="{FLY}"/></g>' for i in range(14))
+    star = f'<g transform="translate({left + width * .3:.0f} {top + tall * .06:.0f}) scale({k:.2f})"><path class="shooting" d="M0 0l-70-26 68 30z" fill="{ld("transparent", "#fff0d8")}"/></g>'
+    snow = f'<g class="snow"><rect x="{left:.0f}" y="{top - 460:.0f}" width="{width:.0f}" height="{tall + 460:.0f}" fill="url(#flakes)"/></g>'
+    return f'<g class="life">{clouds}{birds}{star}{flies}{snow}</g>'
+
+
 def _land(shape: str, columns: int, rows: int) -> tuple[str, str, tuple[float, float, float, float]]:
     """Everything that isn't an app: sky, hills, tower, and the terraces with their trees."""
     s = SHAPES[shape]
-    width, below = columns * WIDE + 36, (rows - 1) * DEEP + 62
+    width, below = columns * WIDE + 36, (rows - 1) * DEEP + 62 + CLEARING * fire_size(columns)
     above = 60 + s.sky * width
     above = max(above, width / s.flat - below)
     if s.steep and width < (above + below) * s.steep:
@@ -210,13 +246,15 @@ def _land(shape: str, columns: int, rows: int) -> tuple[str, str, tuple[float, f
     back = [f'<rect x="{left:.0f}" y="{-above:.0f}" width="{width:.0f}" height="{above + below:.0f}" fill="url(#sky)"/>',
             f'<circle cx="{moon:.0f}" cy="{-above * .72:.0f}" r="{26 * k:.1f}" fill="{SUN}"/><g fill="{STARS}">{stars}</g>',
             f'<path transform="translate({moon:.0f} {-above * .72:.0f}) scale({k:.2f})" d="M0-30a30 30 0 1 0 28 40A24 24 0 0 1 0-30z" fill="{MOON}"/>',
-            _ridge(far(58 + 46 * k, 17 * k, 1.1), below, ld("#b9c9b4", "#3a6a69")), _ridge(far(36 + 22 * k, 13 * k, 3.4), below, ld("#9db69f", "#29575a")),
+            _ridge(far(58 + 46 * k, 17 * k, 1.1), below, ld("#c9c49d", "#5c3b3c")), _ridge(far(36 + 22 * k, 13 * k, 3.4), below, ld("#aeb383", "#4d3331")),
             _tower(width * .2, -40 - 30 * k, k * .92)]
     front = []
     for r in range(rows):
         points = [(x, ground(r, x) - 18) for x in (left - 5 + (width + 10) * i / 32 for i in range(33))]
         path = "".join(f"{'M' if not i else 'L'}{x:.0f} {y + 25:.1f}" for i, (x, y) in enumerate(points))
         front.append(_ridge(points, below, ld(*LAND[min(r, len(LAND) - 1)])) + f'<path d="{path}" fill="none" stroke="{PATH}" stroke-width="7" opacity=".28"/>')
+    ahead = [(x, (rows - 1) * DEEP + 58 + 5 * math.sin(x * .012 + 1)) for x in (left - 5 + (width + 10) * i / 32 for i in range(33))]
+    front.append(_ridge(ahead, below, ld(*LAND[min(rows, len(LAND) - 1)])))
     return "".join(back), front, (left, -above, width, above + below)
 
 
@@ -243,7 +281,7 @@ def draw(houses: tuple[House, ...], shape: str) -> str:
     back, front, (left, top, width, tall) = _land(shape, columns, rows)
     unit = width / s.pixels
     size = min(max(s.text * unit, 11), 24)
-    room, sign = max(8, int(WIDE / size / .5)), min(max(24 * unit, 15), 36)
+    room, sign = max(8, int(WIDE / size / .56)), min(max(24 * unit, 15), 36)
     names, signs, rest = [], [], [[] for _ in range(rows)]
     here = [set() for _ in range(rows)]
     for h in sorted(houses, key=lambda h: h.place):
@@ -263,12 +301,20 @@ def draw(houses: tuple[House, ...], shape: str) -> str:
         words = "".join(f'<tspan x="{x:.0f}" dy="{size if i else 0:.1f}">{escape(line)}</tspan>' for i, line in enumerate(lines_of(h.name, room)))
         names.append(f'<text class="sign-name" x="{x:.0f}" y="{y + 8 + size:.1f}" font-size="{size:.1f}" stroke-width="{size * .28:.1f}">{words}</text>')
     middle = "".join(front[r] + _trees(r, left, left + width, here[r]) + "".join(rest[r]) for r in range(rows))
-    return f'<svg class="v-{shape}" viewBox="{left:.0f} {top:.0f} {width:.0f} {tall:.0f}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">{back}{middle}{"".join(signs)}{"".join(names)}</svg>'
+    f, fire_y = fire_size(columns), (rows - 1) * DEEP + 62 + CLEARING * fire_size(columns) * .68
+    awake = sum(h.status == "up" for h in houses) / len(houses) if houses else .4
+    # Where the living fire goes, in parts of the picture, and how strongly it burns: the more apps are awake, the bigger.
+    spot = " ".join(f"{n:.2f}" for n in (100 * (-62 * f - left) / width, 100 * (fire_y - 104 * f - top) / tall, 100 * 124 * f / width, 100 * 112 * f / tall, .3 + .5 * awake))
+    middle += front[rows] + _campfire(0, fire_y, f)
+    life = _life(left, top, width, tall, width / 800)
+    return f'<svg class="v-{shape}" data-fire="{spot}" viewBox="{left:.0f} {top:.0f} {width:.0f} {tall:.0f}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">{back}{middle}{life}{"".join(signs)}{"".join(names)}</svg>'
 
 
 # Shared by all pictures on a page.
 DEFS = ('<svg class="defs" width="0" height="0" aria-hidden="true"><defs>'
-        '<linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset=".55" stop-color="light-dark(#fbe9c6,#1d5058)"/><stop offset="1" stop-color="light-dark(#dfe8cf,#5d8b80)"/></linearGradient>'
+        '<linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset=".55" stop-color="light-dark(#fdeac8,#5a2c39)"/><stop offset="1" stop-color="light-dark(#f3e5c0,#b4603a)"/></linearGradient>'
+        '<radialGradient id="firelight"><stop stop-color="#ff9a3c" stop-opacity=".6"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>'
+        '<pattern id="flakes" width="460" height="460" patternUnits="userSpaceOnUse">' + "".join(f'<circle cx="{rnd(i + 200) * 450 + 4:.0f}" cy="{rnd(i + 300) * 450 + 4:.0f}" r="{1 + rnd(i + 400) * 1.7:.1f}" fill="{SNOW}" opacity=".8"/>' for i in range(58)) + '</pattern>'
         '<radialGradient id="pool"><stop stop-color="light-dark(transparent,#ffd891)" stop-opacity=".55"/><stop offset="1" stop-color="light-dark(transparent,#ffd891)" stop-opacity="0"/></radialGradient>'
         '<linearGradient id="ray"><stop stop-color="light-dark(transparent,#fff2c9)" stop-opacity=".7"/><stop offset="1" stop-color="light-dark(transparent,#fff2c9)" stop-opacity="0"/></linearGradient>'
         '<linearGradient id="ray2"><stop stop-color="light-dark(transparent,#fff2c9)" stop-opacity="0"/><stop offset="1" stop-color="light-dark(transparent,#fff2c9)" stop-opacity=".5"/></linearGradient></defs></svg>')

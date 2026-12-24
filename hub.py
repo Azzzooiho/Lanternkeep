@@ -24,7 +24,12 @@ NAME = "Lanternkeep"
 PORT = int(os.environ.get("HUB_PORT", "5268"))
 DATA = Path(os.environ.get("HUB_DATA", "data"))
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"hub.css": "text/css", "hub.js": "text/javascript", "icon.svg": "image/svg+xml", "figtree.woff2": "font/woff2"}
+FILES = {"hub.css": "text/css", "hub.js": "text/javascript", "cosy.js": "text/javascript", "theme.js": "text/javascript", "icon.svg": "image/svg+xml", "young-serif.woff2": "font/woff2"}
+VERSION = hashlib.sha256(b"".join(p.read_bytes() for p in [Path(__file__), Path(village.__file__), *(STATIC / n for n in FILES)])).hexdigest()[:10]
+UPDATE_STATE = Path("/run/lanternkeep-update/state")  # written by update.sh
+INSTALL = "curl -fsSL https://raw.githubusercontent.com/Azzzooiho/lanternkeep/main/install.sh | sudo bash"
+COCKPIT = 9090  # Debian's own page for managing a server, with a command prompt
+COCKPIT_INSTALL = "sudo apt update && sudo apt install -y --no-install-recommends cockpit-ws cockpit-bridge cockpit-system && sudo systemctl enable --now cockpit.socket"
 STAY = 180 * 86400  # how long you stay signed in
 MOST_APPS = 200
 HOME_NETWORKS = [ipaddress.ip_network(n) for n in (
@@ -199,7 +204,7 @@ e = html.escape
 def page(title: str, body: str, kind: str = "") -> str:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{e(title)}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/hub.css"><script src="/static/hub.js" defer></script></head><body class="{kind}">{body}</body></html>"""
+<script src="/static/theme.js?v={VERSION}"></script><link rel="stylesheet" href="/static/hub.css?v={VERSION}"><script src="/static/hub.js?v={VERSION}" defer></script><script src="/static/cosy.js?v={VERSION}" defer></script></head><body class="{kind}">{body}</body></html>"""
 
 
 def note(text: str) -> str:
@@ -229,17 +234,74 @@ def tile(app: dict, number: int, count: int, edit: bool) -> str:
     return f'<li><div class="tile">{face}<span class="tools">{move}<a class="plain" href="/app?id={e(app["id"])}">Change<span class="hide"> {e(app["name"])}</span></a></span></div></li>'
 
 
+ATMOSPHERE = """<input type="range" id="volume" min="0" max="1" step="0.05" aria-label="Volume" hidden>
+<button type="button" class="plain icon" id="sound" aria-pressed="false" aria-label="Turn the sounds on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="no" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+<button type="button" class="plain icon" id="theme" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></g></svg></button>"""
+
+
+def cockpit_runs() -> bool:
+    line = http.client.HTTPConnection("127.0.0.1", COCKPIT, timeout=1.5)
+    try:
+        line.request("GET", "/ping")
+        return b'"cockpit"' in line.getresponse().read(500)
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        line.close()
+
+
+def terminal(host: str) -> str:
+    """The command prompt is Cockpit's: it has its own login and encryption, so the hub's password never opens it."""
+    command = f'<p>Type this on the server once:</p><pre>{e(COCKPIT_INSTALL)}</pre>'
+    known = e(f"[{host}]" if ":" in host else host)
+    if cockpit_runs():
+        body = f"""<p>Sign in with the name and password you use on the Debian server, not the one of this page.</p>
+<p class="row"><a class="button" href="https://{known}:{COCKPIT}/system/terminal" target="_blank" rel="noreferrer">Open the terminal</a><a class="plain" href="/">Back</a></p>
+<p class="hint">The first time, your browser warns that it doesn't know this server's certificate. That is normal at home: choose Advanced, then continue.</p>"""
+    else:
+        body = f"""<p>The command prompt comes from Cockpit, a small program that Debian itself provides. It isn't on this server yet.</p>{command}
+<p class="row"><a class="button" href="/terminal">I've done that</a><a class="plain" href="/">Back</a></p>"""
+    return page("Terminal", f"""<main class="card"><h1>Terminal</h1>{body}
+<p class="hint">With this terminal you can change anything on the server. Never open port {COCKPIT} to the internet.</p></main>""", "small")
+
+
+def update_state() -> str:
+    """busy, failed or done."""
+    try:
+        waiting = time.time() - (DATA / "update-wanted").stat().st_mtime
+        return "busy" if waiting < 60 else "failed"  # nobody picked up the note
+    except FileNotFoundError:
+        pass
+    try:
+        return UPDATE_STATE.read_text("utf-8").strip()
+    except OSError:
+        return "done"
+
+
+def updating(before: str) -> str:
+    state = update_state()
+    if state == "busy":
+        return page("Updating", """<main class="card" id="updating"><h1>Updating…</h1><p role="status">This takes about a minute. The page comes back by itself.</p></main>""", "small")
+    if state == "failed":
+        return page("Not updated", f"""<main class="card"><h1>The update didn't work</h1><p>Your apps and password are safe, and the version you had is still here. Try again later, or type this on the server to see what goes wrong:</p>
+<pre>{e(INSTALL)}</pre><p class="row"><a class="button" href="/">Back</a></p></main>""", "small")
+    words = ("Up to date", "You already had the newest version.") if before == VERSION else ("Updated", "The new version is running. Your apps and password are still here.")
+    return message(*words)
+
+
 def home(data: dict, edit: bool) -> str:
     apps = data["apps"]
     tiles = "".join(tile(a, i, len(apps), edit) for i, a in enumerate(apps))
     more = "" if edit or not apps else '<a class="plain" href="/?edit=1">Edit</a>'
     done = '<a class="button" href="/">Done</a>' if edit else ""
     drawn, mark = picture(apps)
-    scene = "" if edit else f'<div id="village" data-mark="{mark}">{drawn}</div>'
+    scene = "" if edit else (f'<section class="scene"><div class="picture"><div id="village" data-mark="{mark}">{drawn}</div><canvas id="fire" width="132" height="120" aria-hidden="true"></canvas></div>'
+                             '<div class="words"><h2 id="hello">Welcome home</h2><p id="news" role="status">The fire is burning.</p></div></section>')
+    atmosphere = "" if edit else ATMOSPHERE + '<a class="plain icon wide" href="/terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5M12.500 17H19"/></svg><span>Terminal</span></a>'
     empty = "" if apps else '<p class="empty">Add your first app. After that, one click opens it.</p>'
-    return page(NAME, f"""<header><h1><img src="/static/icon.svg" alt="" width="34" height="34">{NAME}</h1><nav>{more}{done}
-<form method="post" action="/logout"><button class="plain">Sign out</button></form></nav></header>
-<main>{village.DEFS}{scene}{empty}<ul class="apps">{tiles}<li><a class="tile add" href="/app"><span class="plot" aria-hidden="true">+</span><span class="name">Add an app</span></a></li></ul></main>""")
+    return page(NAME, f"""<header><h1><img src="/static/icon.svg" alt="" width="34" height="34">{NAME}</h1><nav>{atmosphere}{more}{done}</nav></header>
+<main>{village.DEFS}{scene}{empty}<ul class="apps">{tiles}<li><a class="tile add" href="/app"><span class="plot" aria-hidden="true">+</span><span class="name">Add an app</span></a></li></ul></main>
+<footer><form method="post" action="/update" data-ask="Look for a new version and install it? This page is away for about a minute."><button class="plain">Update</button></form><form method="post" action="/logout"><button class="plain">Sign out</button></form></footer>""")
 
 
 def app_form(app: dict, problem: str = "") -> str:
@@ -367,6 +429,16 @@ class Hub(BaseHTTPRequestHandler):
             if ask.get("mark") != mark:
                 reply |= {"mark": mark, "village": drawn}
             return self.send(json.dumps(reply), kind="application/json")
+        if parts.path == "/terminal":
+            try:
+                host = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
+            except ValueError:
+                host = ""
+            return self.send(terminal(host))
+        if parts.path == "/updating":
+            return self.send(updating(ask.get("from", "")))
+        if parts.path == "/updating/state":
+            return self.send(update_state(), kind="text/plain")
         if parts.path == "/app":
             app = next((a for a in data["apps"] if a["id"] == ask.get("id")), {})
             return self.send(app_form(app))
@@ -399,6 +471,9 @@ class Hub(BaseHTTPRequestHandler):
             return self.go("/")
         if path == "/app":
             return self.save_app(form)
+        if path == "/update":
+            write("update-wanted", "")
+            return self.go(f"/updating?from={VERSION}")
         with lock:
             data = load()
             apps = data["apps"]

@@ -78,6 +78,31 @@ WantedBy=multi-user.target
 UNIT
 }
 
+# The Update button leaves a note in the data folder. This notices it and runs update.sh, and nothing else.
+write_update_units() {
+  cat > "/etc/systemd/system/$APP-update.path" <<PATHUNIT
+[Unit]
+Description=Notices when somebody presses Update in $APP
+
+[Path]
+PathExists=$DATA/update-wanted
+
+[Install]
+WantedBy=multi-user.target
+PATHUNIT
+  cat > "/etc/systemd/system/$APP-update.service" <<SERVICE
+[Unit]
+Description=Updates $APP
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $FOLDER/update.sh
+RuntimeDirectory=$APP-update
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=15min
+SERVICE
+}
+
 write_password_command() {
   cat > /usr/local/bin/$APP-password <<COMMAND
 #!/usr/bin/env bash
@@ -101,8 +126,9 @@ COMMAND
 
 remove() {
   systemctl disable --quiet --now $APP.service 2>/dev/null || true
+  systemctl disable --quiet --now $APP-update.path 2>/dev/null || true
   remove_old_parts
-  rm -rf "$UNIT" "$DROP" /usr/local/bin/$APP-password "$FOLDER"
+  rm -rf "/etc/systemd/system/$APP-update.path" "/etc/systemd/system/$APP-update.service" "/run/$APP-update" "$UNIT" "$DROP" /usr/local/bin/$APP-password "$FOLDER"
   systemctl daemon-reload
   say "Removed. Your list of apps is still in $DATA. To delete that too: sudo rm -r $DATA"
 }
@@ -138,15 +164,17 @@ main() {
   remove_old_parts
   rm -rf "$FOLDER"
   install -d -m 755 "$FOLDER" "$FOLDER/static"
-  install -m 644 "$WORK/new/hub.py" "$WORK/new/village.py" "$WORK/new/LICENSE" "$FOLDER/"
+  install -m 644 "$WORK/new/hub.py" "$WORK/new/village.py" "$WORK/new/update.sh" "$WORK/new/LICENSE" "$FOLDER/"
   install -m 644 "$WORK"/new/static/* "$FOLDER/static/"
   rm -rf "$DROP"
   write_unit "$port"
+  write_update_units
   write_password_command
   systemctl daemon-reload
   systemctl reset-failed $APP.service 2>/dev/null || true
   systemctl enable --quiet $APP.service
   systemctl start $APP.service
+  systemctl enable --quiet --now $APP-update.path
   for _ in $(seq 40); do alive "$port" && break; sleep 0.5; done
   alive "$port" || stop "it was installed but doesn't start. See why with: sudo journalctl -u $APP -n 30"
 
