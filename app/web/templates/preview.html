@@ -1,9 +1,0 @@
-{% extends "base.html" %}{% import "_macros.html" as m %}
-{% block title %}{{ t('preview.title', name=report.name) }}{% endblock %}
-{% block body %}<h1>{{ t('preview.title', name=report.name) }}</h1><p>{{ t('preview.about') }}</p>
-<section class="card"><div class="head"><h2>{{ report.name }}</h2>{{ m.mark(result.status) }}</div><p class="lead">{{ say(result.message, result.args) }}</p>{% include "_report.html" %}</section>
-{% if warnings %}<details class="card"><summary>{{ t('preview.warnings', n=warnings|length) }}</summary><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>{% endif %}
-<form method="post" action="/projects/new/smart" class="form"><input type="hidden" name="sealed" value="{{ sealed }}"><input type="hidden" name="contract_id" value="{{ report.id }}">
-{{ m.field('name', t('set.project'), value=form.name, required=True) }}{{ m.field('group', t('set.group'), hint=t('set.group.hint')) }}
-<p class="hint">{{ t('preview.approve', address=page_at) }}</p>
-<div class="acts"><button>{{ t('preview.add') }}</button><a class="button quiet" href="/projects/new?type=contract">{{ t('form.cancel') }}</a></div></form>{% endblock %}

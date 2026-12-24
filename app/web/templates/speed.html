@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t('check.speed.name') }}{% endblock %}
-{% block body %}<h1>{{ t('check.speed.name') }}</h1><p>{{ t('speed.explain', size=size, host=host) }}</p>
-<form method="post" class="form"><fieldset><legend>{{ t('speed.how_often') }}</legend>{% for s, gb in choices %}<label class="tick"><input type="radio" name="every" value="{{ s }}"{% if s == '1d' %} checked{% endif %}> {{ t('speed.choice', span=every(s), gb=amount(gb|round(1))) }}</label>{% endfor %}</fieldset>
-<p class="hint">{{ t('speed.busy') }}</p><div class="acts"><button>{{ t('speed.on') }}</button><a class="button quiet" href="/homelab">{{ t('speed.keep_off') }}</a></div></form>{% endblock %}

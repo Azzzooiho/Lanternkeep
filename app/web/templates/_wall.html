@@ -1,4 +1,0 @@
-{% import "_macros.html" as m %}{% set live = True %}<h1 class="headline">{{ m.mark(headline[0], False) }}<span>{{ t(headline[1], **headline[2]) }}</span></h1>
-{% for p in projects if p.status in ('down', 'degraded', 'unknown') and p.row.id not in causes and p.row.id not in calm %}{% if loop.index <= 3 %}<p>{{ story(p, p.row.name)|join(' ') }}</p>{% endif %}{% endfor %}
-<p class="time">{{ t('wall.checked', at=exact(now)[-5:]) }}</p>
-{% if request.url.path != '/wall' %}{% include "_scene.html" %}{% endif %}

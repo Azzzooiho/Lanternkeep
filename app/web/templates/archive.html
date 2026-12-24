@@ -1,4 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t('archive.title') }}{% endblock %}
-{% block body %}<h1>{{ t('archive.title') }}</h1><p>{{ t('archive.about') }}</p>{% if not projects %}<p>{{ t('archive.empty') }}</p>{% endif %}
-<ul class="history">{% for p in projects %}<li><a href="/projects/{{ p.slug }}">{{ p.name }}</a></li>{% endfor %}</ul>{% endblock %}

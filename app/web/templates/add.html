@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t('project.add') }}{% endblock %}
-{% block body %}<h1>{{ t('project.add') }}</h1><p>{{ t('add.which') }}</p>
-<ul class="ways">{% for k in ('contract', 'web', 'heartbeat') %}<li><a class="card" href="/projects/new?type={{ k }}"><strong>{{ t('add.' ~ k) }}</strong><span>{{ t('add.' ~ k ~ '.about') }}</span></a></li>{% endfor %}</ul>
-<p>{{ t('add.homelab') }} <a href="/homelab">{{ t('nav.homelab') }}</a></p><p class="hint">{{ t('add.later') }}</p>{% endblock %}

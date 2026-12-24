@@ -1,7 +1,0 @@
-{% import "_macros.html" as m %}
-{% if report.description %}<p>{{ report.description }}</p>{% endif %}
-{% if report.links %}<p>{% for label, url in report.links %}<a href="{{ url }}" rel="noreferrer">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-<h3>{{ t('report.checks', n=report.checks|length) }}</h3>
-{% if report.checks %}<ul class="history">{% for c in report.checks %}<li>{{ m.mark(c.status) }} <span><strong>{{ c.label }}</strong>{% if c.message %}: {{ c.message }}{% endif %}{% if c.affects %}<br>{{ t('check.affects') }}: {{ c.affects }}{% endif %}{% if c.hint %}<br>{{ t('check.try') }}: {{ c.hint }}{% endif %}</span></li>{% endfor %}</ul>{% else %}<p class="hint">{{ t('report.no_checks') }}</p>{% endif %}
-<h3>{{ t('report.metrics', n=report.metrics|length) }}</h3>
-{% if report.metrics %}<div class="numbers">{% for n in report.metrics %}{{ m.number(n.label, n.value, n.unit, n.high) }}{% endfor %}</div>{% else %}<p class="hint">{{ t('report.no_metrics') }}</p>{% endif %}

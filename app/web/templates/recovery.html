@@ -1,5 +1,0 @@
-{% extends "base.html" %}{% import "_macros.html" as m %}
-{% block title %}{{ t('recovery.title') }}{% endblock %}
-{% block body %}<h1>{{ t('recovery.title') }}</h1><p class="note">{{ t('recovery.done') }}</p><p>{{ t('recovery.about') }}</p>
-<ul class="codes card">{% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}</ul>
-<p><a class="button" href="/settings">{{ t('recovery.saved') }}</a></p>{% endblock %}

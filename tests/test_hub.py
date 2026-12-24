@@ -1,0 +1,260 @@
+import http.client
+import http.server
+import json
+import re
+import sys
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+import hub  # noqa: E402
+
+
+def serve(handler):
+    server = hub.Server(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, server.server_address[1]
+
+
+class Browser:
+    def __init__(self, port):
+        self.port, self.cookie = port, ""
+
+    def ask(self, method, path, form=None, **headers):
+        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        body = urlencode(form) if form is not None else None
+        link.request(method, path, body, {"Cookie": self.cookie, **{k.replace("_", "-"): v for k, v in headers.items()}})
+        reply = link.getresponse()
+        self.status, self.headers, text = reply.status, reply.headers, reply.read().decode()
+        if reply.headers.get("Set-Cookie"):
+            self.cookie = reply.headers["Set-Cookie"].split(";")[0]
+        link.close()
+        return text
+
+    def get(self, path, **headers):
+        return self.ask("GET", path, **headers)
+
+    def post(self, path, headers=None, **form):
+        return self.ask("POST", path, form, **(headers or {}))
+
+
+@pytest.fixture
+def web(tmp_path, monkeypatch):
+    monkeypatch.setattr(hub, "DATA", tmp_path / "data")
+    monkeypatch.setattr(hub, "guard", hub.Guard())
+    monkeypatch.setattr(hub, "dots", hub.Dots())
+    server, port = serve(hub.Hub)
+    yield Browser(port)
+    server.shutdown()
+
+
+@pytest.fixture
+def me(web):
+    web.post("/setup", code=hub.new_code(), password="lamp oil 42", again="lamp oil 42")
+    assert web.status == 303
+    return web
+
+
+@pytest.fixture
+def app():
+    """An app whose answer can be changed."""
+    class App(http.server.BaseHTTPRequestHandler):
+        status, pause, seen = 200, 0, []
+
+        def do_GET(self):
+            self.seen.append(self.path)
+            time.sleep(self.pause)
+            self.send_response(self.status)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+    App.seen = []
+    server, App.port = serve(App)
+    yield App
+    server.shutdown()
+
+
+def apps():
+    return hub.load()["apps"]
+
+
+def put(*urls):
+    data = hub.load()
+    data["apps"] = [{"id": f"a{i}", "name": f"App {i}", "url": u} for i, u in enumerate(urls)]
+    hub.save(data)
+
+
+# --- password ---
+
+
+def test_nobody_gets_in_without_the_private_link(web):
+    assert "sudo lanternkeep-password" in web.get("/") and web.status == 403
+    web.get("/setup?code=guess")
+    assert web.status == 403
+    web.post("/setup", code="guess", password="lamp oil 42", again="lamp oil 42")
+    assert web.status == 403 and not hub.load()["password"]
+    web.post("/login", password="")
+    assert web.status == 401
+
+
+def test_the_link_works_once_and_for_a_day(web, monkeypatch):
+    code = hub.new_code()
+    assert "Choose a password" in web.get(f"/setup?code={code}")
+    assert "at least 8" in web.post("/setup", code=code, password="short", again="short").lower() and web.status == 400
+    assert "not the same" in web.post("/setup", code=code, password="lamp oil 42", again="lamp oil 43")
+    web.post("/setup", code=code, password="lamp oil 42", again="lamp oil 42")
+    assert web.status == 303 and "Add an app" in web.get("/")
+    web.get(f"/setup?code={code}")
+    assert web.status == 403
+    late, now = hub.new_code(), time.time()
+    monkeypatch.setattr(hub.time, "time", lambda: now + 86401)
+    assert not hub.code_ok(late)
+
+
+def test_login_logout_and_a_new_password_signs_others_out(me):
+    old = me.cookie
+    me.post("/logout")
+    assert "Password" in me.get("/")
+    me.cookie = old
+    assert "Password" in me.get("/")
+    assert "right" in me.post("/login", password="nope") and me.status == 401
+    me.post("/login", password="lamp oil 42")
+    assert me.status == 303 and "Add an app" in me.get("/")
+    here = me.cookie
+    me.post("/setup", code=hub.new_code(), password="another one", again="another one")
+    me.cookie = here
+    assert "Sign in" in me.get("/")
+
+
+def test_five_wrong_passwords_mean_waiting(me):
+    me.cookie = ""
+    assert [me.post("/login", password="x") and me.status for _ in range(5)] == [401] * 5
+    assert "15 minutes" in me.post("/login", password="lamp oil 42") and me.status == 429
+
+
+def test_secrets_are_not_in_the_file(me):
+    text = (hub.DATA / "hub.json").read_text()
+    assert "lamp oil" not in text and me.cookie.split("=")[1] not in text
+    assert (hub.DATA / "hub.json").stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.parametrize("path", ["/", "/app", "/status"])
+def test_every_page_needs_the_password(me, path):
+    put("http://magpie.lan")
+    me.cookie = ""
+    assert "magpie" not in me.get(path)
+    for p in ("/app", "/remove", "/move"):
+        me.post(p, id="a0", name="x", url="http://x.lan", by="1")
+    assert apps()[0]["url"] == "http://magpie.lan" and len(apps()) == 1
+
+
+def test_other_websites_cannot_press_buttons(me):
+    put("http://magpie.lan")
+    for h in ({"Origin": "http://evil.example"}, {"Origin": "null"}, {"Origin": f"http://127.0.0.1:{me.port + 1}"}, {"Sec_Fetch_Site": "cross-site"}):
+        me.post("/remove", headers=h, id="a0")
+        assert me.status == 403
+    assert len(apps()) == 1
+    me.post("/remove", headers={"Origin": f"http://127.0.0.1:{me.port}"}, id="a0")
+    assert apps() == []
+
+
+def test_only_from_home(me):
+    for name in ("X_Forwarded_For", "X_Real_IP", "CF_Connecting_IP"):
+        assert "Only at home" in me.get("/", **{name: "8.8.8.8"}) and me.status == 403
+    assert "Add an app" in me.get("/", X_Forwarded_For="192.168.1.5, 100.101.1.1")
+    assert hub.at_home("::ffff:192.168.1.5") and not hub.at_home("::ffff:8.8.8.8") and not hub.at_home("nonsense")
+
+
+# --- apps ---
+
+
+def test_add_change_move_and_remove(me):
+    me.post("/app", name="Magpie", url="http://magpie.lan:6247/")
+    me.post("/app", name="Hearthkeep", url="https://hearth.lan")
+    home = me.get("/")
+    assert 'href="http://magpie.lan:6247/"' in home and home.index("Magpie") < home.index("Hearthkeep")
+    first, second = apps()
+    me.post("/move", id=first["id"], by="1")
+    me.post("/move", id=first["id"], by="1")  # already last
+    assert [a["name"] for a in apps()] == ["Hearthkeep", "Magpie"]
+    assert "Change Magpie" in me.get(f"/app?id={first['id']}")
+    me.post("/app", id=first["id"], name="Magpie 2", url="http://magpie.lan")
+    assert [a["name"] for a in apps()] == ["Hearthkeep", "Magpie 2"] and apps()[1]["id"] == first["id"]
+    me.post("/remove", id=second["id"])
+    me.post("/remove", id="gone")
+    assert [a["name"] for a in apps()] == ["Magpie 2"]
+
+
+@pytest.mark.parametrize("url", ["", "javascript:alert(1)", "ftp://x.lan", "http://", "a b", "http://x:99999", "http://me:secret@x.lan",
+                                 "localhost:80", "http://127.0.0.1:8420", "http://[::1", "http://x.lan/\x01"])
+def test_wrong_addresses_are_explained(me, url):
+    text = me.post("/app", name="Magpie", url=url)
+    assert me.status == 400 and 'role="alert"' in text and 'value="Magpie"' in text and apps() == []
+
+
+def test_the_right_kind_of_address_is_found(monkeypatch):
+    monkeypatch.setattr(hub, "answers", lambda url, *_: url.startswith("https"))
+    assert hub.clean("Proxmox", "192.168.1.10:8006")[1] == "https://192.168.1.10:8006"
+    monkeypatch.setattr(hub, "answers", lambda *_: False)
+    assert hub.clean("  New   app ", "new.lan") == ("New app", "http://new.lan")
+
+
+def test_a_strange_name_stays_text(me):
+    me.post("/app", name='"><script>x</script>', url="http://x.lan/?a=\"'<b>")
+    for path in ("/", "/?edit=1", f"/app?id={apps()[0]['id']}"):
+        text = me.get(path)
+        assert "<script>x" not in text and "<b>" not in text and me.status == 200
+    assert "script-src 'self'" in me.headers["Content-Security-Policy"]
+
+
+# --- dots ---
+
+
+def test_green_and_red(me, app):
+    put(f"http://127.0.0.1:{app.port}/x?y=1", "http://127.0.0.1:9/")
+    assert json.loads(me.get("/status")) == {"a0": True, "a1": False}
+    assert app.seen == ["/x?y=1"]
+    me.get("/status")
+    assert len(app.seen) == 1  # remembered for a while
+    for status, ok in ((200, True), (302, True), (401, True), (404, True), (500, True), (502, False), (503, False)):
+        app.status = status
+        assert hub.answers(f"http://127.0.0.1:{app.port}/") is ok
+
+
+def test_a_slow_app_holds_nobody_up(me, app):
+    app.pause = 30
+    put(f"http://127.0.0.1:{app.port}/")
+    start = time.monotonic()
+    assert json.loads(me.get("/status")) == {"a0": False} and time.monotonic() - start < 11
+
+
+# --- odds and ends ---
+
+
+def test_nothing_outside_the_static_folder(me):
+    for path in ("/static/../hub.py", "/static/hub.py", "/static/", "/nope"):
+        me.get(path)
+        assert me.status == 404
+    for name in hub.FILES:
+        assert me.get(f"/static/{name}") if not name.endswith("woff2") else True
+    assert me.get("/alive") == "ok"
+    me.ask("POST", "/app", {"name": "x" * 30000})
+    assert me.status == 413
+
+
+def test_a_damaged_file_is_never_overwritten(me):
+    (hub.DATA / "hub.json").write_text("{broken")
+    with pytest.raises(ValueError):
+        hub.load()
+    assert (hub.DATA / "hub.json").read_text() == "{broken"
+
+
+def test_many_changes_at_once_all_stay(me):
+    todo = [threading.Thread(target=Browser.post, args=(Browser(me.port), "/app"), kwargs={"headers": {"Cookie": me.cookie}, "name": f"App {i}", "url": f"http://{i}.lan"}) for i in range(20)]
+    [t.start() for t in todo], [t.join() for t in todo]
+    assert len(apps()) == 20 and len(re.findall('class="dot"', me.get("/"))) == 20
