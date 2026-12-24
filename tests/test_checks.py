@@ -69,9 +69,9 @@ def test_durations():
         Setting("x", "duration", low=60, high=100).clean("5s")
 
 
-def judge(now, at=None, status="ok", gap=None, link=True):
+def judge(now, at=None, status="ok", gaps=(), link=True):
     config = beat.clean({"period": "1h", "grace": "10m"})
-    return asyncio.run(beat.run(config, Context(now, {"at": at, "status": status} if link else None, gap)))
+    return asyncio.run(beat.run(config, Context(now, {"at": at, "status": status} if link else None, gaps)))
 
 
 def test_heartbeat():
@@ -83,9 +83,17 @@ def test_heartbeat():
 
 
 def test_heartbeat_missed_while_we_were_off_is_not_called_late():
-    assert judge(20000, at=1000, gap=19000).message == "heartbeat.missed_maybe"
-    assert judge(19000 + 4201, at=1000, gap=19000).status == "down"
-    assert judge(20000, at=1000, gap=500).status == "down"
+    assert judge(20000, at=1000, gaps=[(2000, 19000)]).message == "heartbeat.missed_maybe"
+    assert judge(19000 + 4201, at=1000, gaps=[(2000, 19000)]).status == "down"
+    assert judge(20000, at=1000, gaps=[(400, 500)]).status == "down"
+
+
+def test_a_restart_long_before_or_after_the_due_time_excuses_nothing():
+    late = 1000 + 4201
+    assert judge(late, at=1000, gaps=[(1500, 1510)]).status == "down"
+    assert judge(late, at=1000, gaps=[(4600, 4610)]).message == "heartbeat.missed_maybe"
+    assert judge(late + 100, at=1000, gaps=[(late + 20, late + 30)]).status == "down"
+    assert judge(late, at=1000, gaps=[(4600, 4610), (1500, 1510)]).status == "unknown"
 
 
 def test_every_word_exists():

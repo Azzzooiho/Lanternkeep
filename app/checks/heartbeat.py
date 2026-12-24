@@ -22,9 +22,9 @@ class Heartbeat(CheckType):
         good = beat["at"] if beat["status"] == "ok" else None
         room = seconds(config["period"]) + seconds(config["grace"])
         if now > beat["at"] + room:
-            gap = context.gap_end
-            if gap and gap > beat["at"] and now <= gap + room:
-                # It may have called while nobody was listening.
+            due = beat["at"] + seconds(config["period"]) / 2
+            if any(end >= due and start <= beat["at"] + room and now <= end + room for start, end in context.gaps):
+                # Nobody was listening around the time it should have called.
                 return Result("unknown", "heartbeat.missed_maybe", {"at": beat["at"]}, good_at=good)
             return Result("down", "heartbeat.late", {"at": beat["at"]}, good_at=good)
         if beat["status"] != "ok":

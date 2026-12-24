@@ -109,7 +109,7 @@ class Context:
     """What a check may need besides its settings."""
     now: int
     beat: dict | None = None                    # a heartbeat's last call: at, status, since (link created)
-    gap_end: int | None = None                  # when this app last came back from not watching
+    gaps: list[tuple[int, int]] = ()            # when nobody was watching since that call: start and end
 
 
 class CheckType:

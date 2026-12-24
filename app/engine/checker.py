@@ -197,8 +197,9 @@ async def run_check(conn: sqlite3.Connection, row, now: int) -> Result:
         if not projects.is_approved(conn, row["project_id"], target):
             return Result("unknown", "check.not_approved", {"host": target[0], "port": target[1]})
         link = conn.execute("SELECT last_at, last_status FROM push_links WHERE check_id = ?", (row["id"],)).fetchone()
-        gap = conn.execute("SELECT max(ended_at) FROM own_gaps").fetchone()[0]
-        context = Context(now, {"at": link["last_at"], "status": link["last_status"]} if link else None, gap)
+        gaps = conn.execute("SELECT started_at, ended_at FROM own_gaps WHERE ended_at >= ?",
+                            (link["last_at"],)).fetchall() if link and link["last_at"] else []
+        context = Context(now, {"at": link["last_at"], "status": link["last_status"]} if link else None, [tuple(g) for g in gaps])
         async with asyncio.timeout(check.limit):
             return await check.run(config, context)
     except TimeoutError:
