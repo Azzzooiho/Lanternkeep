@@ -71,3 +71,7 @@ APP_DATA_DIR=./data .venv/bin/python -m app serve
 ```
 
 The name is kept in `app/config.py` for the app, and in `scripts/common.sh` and `scripts/get.sh` for the scripts.
+
+## Licence
+
+[AGPL-3.0-or-later](LICENSE), the same as Hearthkeep.

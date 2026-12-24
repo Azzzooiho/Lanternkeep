@@ -2,7 +2,8 @@
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Foundations: database, login, web page and heartbeat checks, plain list, install, update, backup, restore | **Built, waiting for the owner's review** |
+| 1 | Foundations: database, login, web page and heartbeat checks, plain list, install, update, backup, restore | Approved |
+| 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | In progress |
 | 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Not started |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Not started |
 | 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks | Not started |
@@ -14,7 +15,10 @@
 
 - 2026-12-24: the overall plan, and with it the project contract.
 - 2026-12-24: name Lanternkeep; runs on the same Debian VM as Hearthkeep and Magpie. No UPS and no second device.
-- Still needed: end of milestone 1, the visual direction (in milestone 2), and any change to Hearthkeep, Magpie or Proxmox.
+- 2026-12-24: milestone 1, and the updated plan based on [the house style](house-style.md): milestone 1b, a rename of the
+  GitHub project to `lanternkeep` before the first release (done by the owner), the AGPL-3.0 licence, a separate signing
+  key (made by the owner), a small root helper for updates, and one pull request per milestone.
+- Still needed: the visual direction (in milestone 2), and any change to Hearthkeep, Magpie or Proxmox.
 
 ## What was tested in milestone 1
 
@@ -46,4 +50,4 @@ The program itself takes 39 MB per version, and the newest two are kept.
 
 ## Next
 
-Milestone 2 after approval. Still useful to know: the Proxmox version, and any other VM or app to watch.
+Milestone 1b, then 2. Still useful to know: the Proxmox version, and any other VM or app to watch.

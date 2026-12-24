@@ -22,3 +22,7 @@ Newest last. Each one says what was chosen and why.
 12. **Limits:** 250 MB of memory, half a CPU core, 8 checks at the same time. If the VM runs out of memory, Linux is told
     to stop this app late, because it's needed most at that moment.
 13. **Measurements are kept** in detail for 2 days, per hour for 90 days and per day for 2 years.
+14. **House style** ([house-style.md](house-style.md)) applies, except where the project's brief says otherwise. Skipped:
+    roles and invites (one account), router ports, DuckDNS, public certificates and installing Tailscale (home network
+    only), and running programs (it only watches).
+15. **AGPL-3.0**, the same as Hearthkeep, so its installer, signing and update ideas can be reused.
