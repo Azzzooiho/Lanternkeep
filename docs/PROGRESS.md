@@ -6,8 +6,8 @@
 | 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | Approved |
 | 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Approved |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Approved |
-| 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks, disk prediction | Built, waiting for review |
-| 5 | The settlement, wording, wall mode | Not started |
+| 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks, disk prediction | Approved |
+| 5 | The settlement, wording, wall mode | In progress |
 | 6 | Uptime, weekly report, friends' page | Not started |
 | 7 | Guided setup, read-only API, Tailscale and proxy guides, final docs | Not started |
 
@@ -21,6 +21,7 @@
 - 2026-12-24: milestone 1b.
 - 2026-12-24: milestone 2, and the visual direction **Valley** (see [visual/index.html](visual/index.html)), to be built in milestone 5.
 - 2026-12-24: milestone 3.
+- 2026-12-24: milestone 4.
 - Still needed: any change to Hearthkeep, Magpie or Proxmox.
 
 ## What was tested
@@ -91,4 +92,4 @@ With milestone 4, watching a Proxmox host, this server and the internet as well:
 2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.5.0.
 3. On the VM: a real test message, and a real alarm test of the outside watcher.
 4. On the VM: the four tests at the end of [homelab.md](homelab.md). The Proxmox version is still unknown.
-5. Milestone 5, after the review of milestone 4.
+5. Milestone 5: the Valley landscape, wording and wall mode.
