@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A start page for everything you host yourself. Needs only Python 3.11 or newer, no extra libraries."""
+import base64
 import hashlib
 import hmac
 import html
@@ -8,7 +9,10 @@ import ipaddress
 import json
 import os
 import secrets
+import select
+import socket
 import ssl
+import struct
 import sys
 import threading
 import time
@@ -24,12 +28,12 @@ NAME = "Lanternkeep"
 PORT = int(os.environ.get("HUB_PORT", "5268"))
 DATA = Path(os.environ.get("HUB_DATA", "data"))
 STATIC = Path(__file__).resolve().parent / "static"
-FILES = {"hub.css": "text/css", "hub.js": "text/javascript", "cosy.js": "text/javascript", "theme.js": "text/javascript", "icon.svg": "image/svg+xml", "young-serif.woff2": "font/woff2"}
+FILES = {"hub.css": "text/css", "hub.js": "text/javascript", "cosy.js": "text/javascript", "theme.js": "text/javascript", "terminal.js": "text/javascript", "xterm.mjs": "text/javascript", "xterm-fit.mjs": "text/javascript", "xterm.css": "text/css",
+         "icon.svg": "image/svg+xml", "young-serif.woff2": "font/woff2"}
 VERSION = hashlib.sha256(b"".join(p.read_bytes() for p in [Path(__file__), Path(village.__file__), *(STATIC / n for n in FILES)])).hexdigest()[:10]
 UPDATE_STATE = Path("/run/lanternkeep-update/state")  # written by update.sh
 INSTALL = "curl -fsSL https://raw.githubusercontent.com/Azzzooiho/lanternkeep/main/install.sh | sudo bash"
-COCKPIT = 9090  # Debian's own page for managing a server, with a command prompt
-COCKPIT_INSTALL = "sudo apt update && sudo apt install -y --no-install-recommends cockpit-ws cockpit-bridge cockpit-system && sudo systemctl enable --now cockpit.socket"
+TERMINAL = "/run/lanternkeep-terminal.sock"  # terminal.py listens here; only the hub may connect
 STAY = 180 * 86400  # how long you stay signed in
 MOST_APPS = 200
 HOME_NETWORKS = [ipaddress.ip_network(n) for n in (
@@ -239,30 +243,12 @@ ATMOSPHERE = """<input type="range" id="volume" min="0" max="1" step="0.05" aria
 <button type="button" class="plain icon" id="theme" aria-label="Switch between day and night"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></g></svg></button>"""
 
 
-def cockpit_runs() -> bool:
-    line = http.client.HTTPConnection("127.0.0.1", COCKPIT, timeout=1.5)
-    try:
-        line.request("GET", "/ping")
-        return b'"cockpit"' in line.getresponse().read(500)
-    except (OSError, http.client.HTTPException):
-        return False
-    finally:
-        line.close()
-
-
-def terminal(host: str) -> str:
-    """The command prompt is Cockpit's: it has its own login and encryption, so the hub's password never opens it."""
-    command = f'<p>Type this on the server once:</p><pre>{e(COCKPIT_INSTALL)}</pre>'
-    known = e(f"[{host}]" if ":" in host else host)
-    if cockpit_runs():
-        body = f"""<p>Sign in with the name and password you use on the Debian server, not the one of this page.</p>
-<p class="row"><a class="button" href="https://{known}:{COCKPIT}/system/terminal" target="_blank" rel="noreferrer">Open the terminal</a><a class="plain" href="/">Back</a></p>
-<p class="hint">The first time, your browser warns that it doesn't know this server's certificate. That is normal at home: choose Advanced, then continue.</p>"""
-    else:
-        body = f"""<p>The command prompt comes from Cockpit, a small program that Debian itself provides. It isn't on this server yet.</p>{command}
-<p class="row"><a class="button" href="/terminal">I've done that</a><a class="plain" href="/">Back</a></p>"""
-    return page("Terminal", f"""<main class="card"><h1>Terminal</h1>{body}
-<p class="hint">With this terminal you can change anything on the server. Never open port {COCKPIT} to the internet.</p></main>""", "small")
+def terminal() -> str:
+    keys = "".join(f'<button type="button" class="plain" data-key="{key}">{word}</button>' for word, key in (("Esc", "\\u001b"), ("Tab", "\\t"), ("Ctrl+C", "\\u0003"), ("↑", "\\u001b[A"), ("↓", "\\u001b[B")))
+    return page("Terminal", f"""<header><h1>Terminal</h1><nav>{keys}<a class="button" href="/">Back</a></nav></header>
+<main><div id="screen"></div><div id="over" role="status" hidden><p id="why"></p><button type="button" class="button">Open again</button></div>
+<p class="hint">Sign in with your Debian name and password. While you type the password, nothing appears. Leaving this page stops what is still running in it.</p></main>
+<link rel="stylesheet" href="/static/xterm.css?v={VERSION}"><script type="module" src="/static/terminal.js?v={VERSION}"></script>""", "wideopen")
 
 
 def update_state() -> str:
@@ -349,6 +335,50 @@ def at_home(address: str) -> bool:
     return any((getattr(ip, "ipv4_mapped", None) or ip) in network for network in HOME_NETWORKS)
 
 
+RULES = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+         "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+
+
+class Line:
+    """A WebSocket: an open line between the page and the server, for the terminal."""
+
+    def __init__(self, connection: socket.socket) -> None:
+        self.connection, self.sending = connection, threading.Lock()
+        connection.settimeout(20)
+
+    def send(self, kind: int, data: bytes) -> None:
+        size = bytes([len(data)]) if len(data) < 126 else b"\x7e" + struct.pack(">H", len(data))
+        with self.sending:
+            self.connection.sendall(bytes([0x80 | kind]) + size + data)
+
+    def close(self, why: str) -> None:
+        try:
+            self.send(8, struct.pack(">H", 1000) + why.encode()[:120])
+        except OSError:
+            pass
+
+    def exactly(self, size: int) -> bytes:
+        got = b""
+        while len(got) < size:
+            new = self.connection.recv(size - len(got))
+            if not new:
+                raise ConnectionError
+            got += new
+        return got
+
+    def receive(self) -> tuple[int, bytes]:
+        first, size = self.exactly(2)
+        if not size & 0x80:
+            raise ConnectionError  # browsers always mask
+        size &= 0x7F
+        if size >= 126:
+            size = int.from_bytes(self.exactly(2 if size == 126 else 8))
+        if size > 65000:
+            raise ConnectionError
+        mask = self.exactly(4)
+        return first & 0x0F, bytes(b ^ mask[i % 4] for i, b in enumerate(self.exactly(size)))
+
+
 class Hub(BaseHTTPRequestHandler):
     timeout = 15
     server_version, sys_version = NAME, ""
@@ -361,8 +391,7 @@ class Hub(BaseHTTPRequestHandler):
         self.send_response(status)
         for key, value in {"Content-Type": kind, "Content-Length": str(len(raw)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                            "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
-                           "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
-                                                      "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                           "Content-Security-Policy": RULES,
                            **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
             self.send_header(key, value)
         self.end_headers()
@@ -430,11 +459,9 @@ class Hub(BaseHTTPRequestHandler):
                 reply |= {"mark": mark, "village": drawn}
             return self.send(json.dumps(reply), kind="application/json")
         if parts.path == "/terminal":
-            try:
-                host = urlsplit("//" + self.headers.get("Host", "")).hostname or ""
-            except ValueError:
-                host = ""
-            return self.send(terminal(host))
+            return self.send(terminal(), Content_Security_Policy=RULES.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'"))  # the screen makes its own styles
+        if parts.path == "/terminal/line":
+            return self.terminal_line()
         if parts.path == "/updating":
             return self.send(updating(ask.get("from", "")))
         if parts.path == "/updating/state":
@@ -445,6 +472,62 @@ class Hub(BaseHTTPRequestHandler):
         self.send(message("Nothing here", "This page doesn't exist."), 404)
 
     do_HEAD = do_GET
+
+    def terminal_line(self) -> None:
+        """Passes on what is typed and shown. Signing in to the server happens at the other end, in terminal.py."""
+        key, origin = self.headers.get("Sec-WebSocket-Key", ""), self.headers.get("Origin", "")
+        if not key or self.command != "GET" or self.headers.get("Upgrade", "").lower() != "websocket" or urlsplit(origin).netloc != self.headers.get("Host"):
+            return self.send(message("Nothing here", "This page doesn't exist."), 404)  # other websites get no line either
+        self.close_connection = True
+        accept = base64.b64encode(hashlib.sha1(key.encode() + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+        self.connection.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+        line, server = Line(self.connection), socket.socket(socket.AF_UNIX)
+        try:
+            server.connect(TERMINAL)
+        except OSError:
+            server.close()
+            return line.close("The terminal isn't installed yet. Run the install command on the server once more.")
+        why = ["The terminal is closed."]
+
+        def show() -> None:
+            try:
+                while shown := server.recv(32768):
+                    line.send(2, shown)
+            except OSError:
+                pass
+            line.close(why[0])
+            try:
+                self.connection.shutdown(socket.SHUT_RD)  # wakes the loop below
+            except OSError:
+                pass
+        reader = threading.Thread(target=show, daemon=True)
+        reader.start()
+        try:
+            while True:
+                if not select.select([self.connection], [], [], 20)[0]:
+                    with lock:
+                        still = self.signed_in(load())
+                    if not still:
+                        why[0] = "You are signed out of the hub, so the terminal is closed too."
+                        break
+                    line.send(9, b"")
+                    continue
+                kind, data = line.receive()
+                if kind == 2:
+                    server.sendall(b"d" + struct.pack(">H", len(data)) + data)
+                elif kind == 1:
+                    rows, columns = (min(max(int(n), 1), 1000) for n in data.split())
+                    server.sendall(b"r" + struct.pack(">HHH", 4, rows, columns))
+                elif kind == 8:
+                    break
+        except (OSError, ValueError):
+            pass
+        try:
+            server.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        reader.join(5)
+        server.close()
 
     def do_POST(self) -> None:
         if not self.welcome():

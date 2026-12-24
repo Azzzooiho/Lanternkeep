@@ -4,11 +4,11 @@ A little village in which every app you host yourself is a building. Click it an
 
 - Lit windows and a green dot mean the app answers. A dark house and a red dot mean it doesn't.
 - Add, change, move or remove apps in the browser.
-- A campfire burns in front of the village. The more apps are awake, the bigger it gets.
+- A campfire burns in front of the village. The more apps are awake, the bigger it gets. Click it to poke it.
 - Day and night, with a button at the top. Until you press it, it follows your device.
 - Soft sounds, if you want them: the fire, some wind, crickets and an owl at night, birds by day. They are off until you turn them on.
 - One password. Works only from your home network or through Tailscale.
-- Two small Python files without extra libraries. Every sound is made by your browser, so nothing is recorded or fetched from elsewhere.
+- A few small Python files without extra libraries. The terminal screen is [xterm.js](https://xtermjs.org), which comes along. Every sound is made by your browser, so nothing is recorded or fetched from elsewhere.
 
 ## Install or update
 
@@ -36,13 +36,12 @@ You don't need to type `http://` or `https://`: Lanternkeep finds out which one 
 
 ## Terminal
 
-**Terminal** at the top opens a command prompt of your server in the browser. It comes from Cockpit, which Debian itself provides, with its own login. Install it once:
+**Terminal** at the top opens the command prompt of your server, inside the hub. Sign in with your Debian name and password.
 
-```bash
-sudo apt update && sudo apt install -y --no-install-recommends cockpit-ws cockpit-bridge cockpit-system && sudo systemctl enable --now cockpit.socket
-```
-
-Sign in with your Debian name and password. `root` can't sign in there. Never open port 9090 to the internet.
+- It has two locks: the hub's password, and your Debian one.
+- Leaving the page stops what is still running in it.
+- The hub uses plain `http`, like most things at home, so what you type isn't encrypted on your own network. Through Tailscale it is. Never open the hub to the internet.
+- To update the hub, use its **Update** button and not this terminal.
 
 ## Forgot your password
 

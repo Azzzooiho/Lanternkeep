@@ -63,27 +63,30 @@ function lightFire(canvas) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const [size, clock, power] = ['r', 't', 'p'].map(n => gl.getUniformLocation(program, n));
-  let want = .5, now = .5, time = 8, last = 0, frame = 0, onScreen = true;
+  let want = .5, now = .5, flare = 0, gust = 0, time = 8, last = 0, frame = 0, onScreen = true;
   const draw = () => {
     gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(size, canvas.width, canvas.height);
-    gl.uniform1f(clock, time); gl.uniform1f(power, now); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(clock, time); gl.uniform1f(power, Math.min(.92, now + flare + gust)); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const tick = ms => {
     frame = requestAnimationFrame(tick);
     if (ms - last < 32) return;
     const step = Math.min(.1, (ms - last) / 1000);
-    last = ms; time += step; now += (want - now) * Math.min(1, step * 1.6);
+    last = ms; time += step * (1.15 + flare); flare *= Math.exp(-step * 1.3);
+    gust = .05 * Math.sin(time * 1.9) * Math.sin(time * .47); // the wind plays with it
+    if (Math.random() < step / 9) flare = Math.min(.35, flare + .16); // now and then a log gives way now += (want - now) * Math.min(1, step * 1.6);
     draw();
   };
   const go = () => {
     cancelAnimationFrame(frame);
-    if (stillness.matches) { now = want; draw(); } else if (!document.hidden && onScreen) frame = requestAnimationFrame(tick);
+    if (stillness.matches) { now = want; flare = gust = 0; draw(); } else if (!document.hidden && onScreen) frame = requestAnimationFrame(tick);
   };
   new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; go(); }).observe(canvas);
   canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(frame); canvas.parentElement.classList.remove('burning'); });
   document.addEventListener('visibilitychange', go); stillness.addEventListener('change', go);
   go();
-  return strength => { want = strength; if (stillness.matches) go(); };
+  canvas.addEventListener('click', () => { if (!stillness.matches) flare = .4; }); // poke it
+  return strength => { if (strength > want) flare = .3; want = strength; if (stillness.matches) go(); };
 }
 
 const canvas = document.getElementById('fire'), setFire = canvas && lightFire(canvas);
