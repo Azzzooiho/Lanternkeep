@@ -4,7 +4,7 @@ One page that answers: is everything in my homelab okay, and if not, what do I d
 
 It watches and explains. It never restarts, updates or changes anything it watches.
 
-**Status:** milestone 1b of 7. It can watch web pages and scheduled jobs. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** milestone 2 of 7. It can watch projects that describe themselves, web pages and scheduled jobs. It sends no alerts yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Install
 
@@ -27,12 +27,14 @@ It prints the address to open and a one-time setup code. Running it again update
 | `sudo lanternkeep-setup-code` | Shows the setup code again, as long as there is no account |
 | `sudo lanternkeep-backup` | Saves everything in one file, in `/var/lib/lanternkeep/backups` |
 | `sudo lanternkeep-restore FILE` | Goes back to a backup. What you have now is saved first |
+| `sudo lanternkeep-test-contract ADDRESS` | Says what is wrong with a project's status page |
 | `sudo lanternkeep-stats` | Shows memory and disk use |
 | `sudo lanternkeep-set-password` | Sets a new password if you forgot yours, and turns off two-step login |
 | `sudo lanternkeep-uninstall` | Removes the app. Your data stays unless you choose to delete it |
 
 Backups are stored on the same machine, so copy one elsewhere now and then. The key that opens saved secrets is not in
-them. After a restore on a new machine, turn on two-step login again.
+them. After a restore on a new machine, turn on two-step login again and type the
+tokens of your projects again.
 
 If it doesn't start, this shows why:
 
@@ -49,6 +51,8 @@ behind a proxy, and there is no setting to change that. With Tailscale installed
 ## More
 
 - [Getting started](docs/getting-started.md): every step, for a complete beginner
+- [Add this to your project](docs/ADD-TO-YOUR-PROJECT.md): paste this into the plan of a new project, so it can be added in a minute
+- [The project contract](docs/contract.md): how a project describes itself
 - [Project files](docs/project-files.md): how the files and the browser stay in agreement
 - [Decisions](docs/decisions.md): why it is built this way
 - [Signing key](docs/signing-key.md): how releases are signed, for the owner of this project

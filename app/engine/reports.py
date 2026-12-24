@@ -10,6 +10,8 @@ from app.engine import history, status
 
 METRIC_EVERY = 300        # numbers from projects are kept every five minutes, so 50 of them stay small
 KEEP_CHANGES = 90 * history.DAY
+# A project that keeps inventing new names, or flips all the time, must not fill the disk.
+KEEP_GONE, KEEP_NEWS, KEEP_FLIPS = 100, 200, 5000
 
 
 def _said(item: Item, moment: int | None, now: int) -> Result:
@@ -98,4 +100,13 @@ def follow(conn: sqlite3.Connection, parent, in_time: bool, now: int) -> None:
 
 def tidy(conn: sqlite3.Connection, now: int) -> None:
     conn.execute("DELETE FROM project_changes WHERE at < ?", (now - KEEP_CHANGES,))
+    for table, group, where, most in (("checks", "parent_id", "parent_id IS NOT NULL AND gone_at IS NOT NULL", KEEP_GONE),
+                                      ("project_changes", "project_id", "1", KEEP_NEWS),
+                                      ("series", "check_id", "key LIKE 'm:%' AND NOT EXISTS (SELECT 1 FROM metrics m "
+                                       "WHERE m.check_id = series.check_id AND 'm:' || m.key = series.key)", KEEP_GONE)):
+        conn.execute(f"DELETE FROM {table} WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER "
+                     f"(PARTITION BY {group} ORDER BY id DESC) AS n FROM {table} WHERE {where}) WHERE n > ?)", (most,))
+    for (check_id,) in conn.execute("SELECT check_id FROM status_changes GROUP BY check_id HAVING count(*) > ?", (KEEP_FLIPS,)).fetchall():
+        conn.execute("DELETE FROM status_changes WHERE check_id = ? AND id NOT IN (SELECT id FROM status_changes WHERE check_id = ? "
+                     "ORDER BY id DESC LIMIT ?)", (check_id, check_id, KEEP_FLIPS))
     conn.execute("DELETE FROM file_history WHERE id NOT IN (SELECT id FROM file_history ORDER BY id DESC LIMIT 200)")

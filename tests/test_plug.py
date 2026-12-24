@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from app import db, projects
-from app.engine import status
+from app import contract, db, projects
+from app.engine import reports, status
 from app.engine.checker import Checker
 from app.vault import Vault
 from tests.conftest import wait_for
@@ -355,3 +355,22 @@ def test_shell_example():
         server.server_close()
     from app import contract
     assert contract.read(got[0]).summary == "Finished without problems" and not contract.read(got[0]).warnings
+
+
+def test_a_project_that_invents_names_stays_small(signed_in, config, demo, monkeypatch):
+    signed_in.post("/projects/new", data={"type": "web", "name": "Busy", "url": demo.url, "every": "1m"})
+    conn = db.connect(config.db_path)
+    parent = conn.execute("SELECT * FROM checks").fetchone()
+    for i in range(12):
+        reply = {**SMALL, "checks": [{"id": f"c{i}-{n}", "label": "x", "status": "ok"} for n in range(50)],
+                 "metrics": [{"id": f"m{i}-{n}", "label": "x", "value": n} for n in range(50)]}
+        with db.transaction(conn):
+            reports.take(conn, parent, contract.read(json.dumps(reply).encode()), 1_800_000_000 + i * 300, confirm=False)
+    monkeypatch.setattr(reports, "KEEP_FLIPS", 3)
+    conn.executemany("INSERT INTO status_changes (check_id, at, status, message) VALUES (?, ?, 'ok', 'x')", [(parent["id"], i) for i in range(9)])
+    reports.tidy(conn, 1_800_004_000)
+    count = lambda sql: conn.execute(f"SELECT count(*) FROM {sql}").fetchone()[0]
+    assert count("checks WHERE gone_at IS NULL") == 51 and count("checks WHERE gone_at IS NOT NULL") == 100
+    assert count("series WHERE key LIKE 'm:%'") == 150 and count("project_changes") == 200
+    assert count(f"status_changes WHERE check_id = {parent['id']}") == 3
+    conn.close()

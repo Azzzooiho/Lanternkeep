@@ -32,11 +32,23 @@ Files belong to the app's own user, so edit them with `sudo`.
 
 | Field | For | Meaning |
 |---|---|---|
-| `id`, `type`, `label` | all | A short fixed name, `web` or `heartbeat`, and the title you see |
+| `id`, `type`, `label` | all | A short fixed name, `contract`, `web` or `heartbeat`, and the title you see |
 | `affects` | all | What stops working when this fails, in your own words |
-| `every` | `web` | How often to check, such as `30s`, `1m` or `1h` |
+| `every` | `contract`, `web` | How often to check, such as `30s`, `1m` or `1h` |
+| `url` | `contract` | The address of the project, or of its status page |
+| `expect_id` | `contract` | The `id` the project must have, so another project at the same address is noticed |
+| `any_certificate` | `contract` | `true` accepts any https certificate |
 | `url`, `text` | `web` | The address, and text the page must contain |
 | `codes`, `slow_ms`, `timeout` | `web` | Accepted answers (`200-399`), when it counts as slow, and seconds to wait |
 | `period`, `grace` | `heartbeat` | How often the job runs, and how much later it may report |
 
-Private links for `heartbeat` checks are never in these files. They are made in the browser and shown once.
+At the top of the file, `depends_on = ["router"]` names the files (without `.toml`) of the projects it needs.
+
+Checks and numbers that a project reports by itself are not in its file. They come and go with what it says.
+
+Private links and tokens are never in these files. They are entered or made in the browser.
+
+## Going back
+
+Each change made in the browser keeps what the file said before. You find it on the project's page under **Earlier settings**.
+Changes made by hand in the file are not kept there.

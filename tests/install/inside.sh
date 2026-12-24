@@ -49,6 +49,12 @@ install() {
   test ! -e "$DATA/setup-code"
   page -o /dev/null --data-urlencode "url=$URL/alive" -d 'type=web&name=Itself&text=&affects=&every=30s&slow_ms=3000&timeout=10&codes=200-399' "$URL/projects/new"
   healthy
+  step "a project made with the kit, and the contract tester"
+  systemd-run -q --unit woodpile python3 "$(find /opt/lanternkeep -path '*kit/woodpile/woodpile.py' | head -1)" /
+  sleep 2
+  lanternkeep-test-contract http://127.0.0.1:8091 | tee /root/tester
+  grep -q Woodpile /root/tester
+  if echo '{"contract": 1}' | lanternkeep-test-contract -; then fail "the tester accepted a wrong page"; fi
   step "the install command again"
   # shellcheck disable=SC2086
   bash -s -- $OPTIONS < /releases/install.sh | grep "newest version"

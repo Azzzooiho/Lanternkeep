@@ -3,8 +3,8 @@
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Foundations: database, login, web page and heartbeat checks, plain list, install, update, backup, restore | Approved |
-| 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | **Built, waiting for the owner's review and the steps under Next** |
-| 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | Not started |
+| 1b | Safe installing and updating: setup code, two-step login, encrypted secrets, signed releases, "Update now", automatic checks | Approved |
+| 2 | Project contract, adding projects, kit, tester, briefs for both apps, visual directions | **Built, waiting for the owner's review and the choice of a direction** |
 | 3 | Incidents, "depends on", Discord, ntfy, quiet hours, maintenance, outside watcher | Not started |
 | 4 | Proxmox, this VM, services, Docker, internet, power, remaining checks | Not started |
 | 5 | The settlement, wording, wall mode | Not started |
@@ -18,12 +18,17 @@
 - 2026-12-24: milestone 1, and the updated plan based on [the house style](house-style.md): milestone 1b, a rename of the
   GitHub project to `lanternkeep` before the first release (done by the owner), the AGPL-3.0 licence, a separate signing
   key (made by the owner), a small root helper for updates, and one pull request per milestone.
-- Still needed: the visual direction (in milestone 2), and any change to Hearthkeep, Magpie or Proxmox.
+- 2026-12-24: milestone 1b.
+- Still needed: milestone 2, the visual direction (three to choose from in [visual/index.html](visual/index.html)), and any change to Hearthkeep, Magpie or Proxmox.
 
 ## What was tested
 
 - **Automated tests** on Python 3.11 and 3.13: slow, broken, hostile and unreachable pages, restarts, gaps, wrong
   clocks, setup code, two-step login, encryption, and finding and starting updates.
+- **The contract:** saved replies of version 1, the demo project of the kit in all its moods (healthy, degraded, down, unsure, slow,
+  frozen, broken, hostile and more), every example of the kit in its own language, and a project that keeps inventing names.
+- **Upgrade from milestone 1b:** the same account, login, projects, history and files afterwards.
+- **Woodpile**, a new third project made only from the kit: added in a real browser in a few seconds, without a change in `app/`.
 - **On clean Debian 12 and 13 with systemd** (GitHub's machines), with releases signed by a throwaway key: install, install
   again, four hard kills, **Update now** through the page, a version that deletes data and doesn't start, a changed, an unsigned,
   a wrongly signed and a renamed old release, a planted link in the app's folder, a power cut in the middle of an
@@ -42,17 +47,23 @@
 With milestone 1b, memory is 77 MB with 3 projects and 86 MB with 30 (highest: 100, just after a login). CPU stayed about
 the same. The encryption and password libraries are the difference.
 
+With milestone 2, a full minute with 30 projects takes 0.7% of one core and 92 MB, or 93 MB when all 30 describe themselves
+(highest: 98). With 3 projects it is 76 MB.
+
 ## Known limits
 
 - No alerts yet: problems are only visible on the page (milestone 3).
 - If the VM stops, nothing tells the owner (outside watcher, milestone 3).
-- Hearthkeep and Magpie can only be watched from the outside until they support the contract (milestone 2).
+- Hearthkeep and Magpie can only be watched from the outside until they support the contract. The briefs for that are in
+  [briefs](briefs/), and need the owner's approval first.
 - Backups stay on the same machine.
 - Whoever controls the owner's GitHub account can publish a signed release. Two-step login there matters.
 
 ## Next
 
-1. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
+1. The owner reviews milestone 2 and chooses a visual direction.
+2. The owner merges the pull request, renames the GitHub project to `lanternkeep`, and makes the signing key
    ([signing-key.md](signing-key.md)).
-2. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.2.0.
-3. Milestone 2. Still useful to know: the Proxmox version, and any other VM or app to watch.
+3. The public half of the key goes into `packaging/install.sh`. Then the owner presses **Release** for 0.3.0.
+4. Milestone 3. It needs `discord.com`, `ntfy.sh` and `hc-ping.com` to be reachable from the work environment for real tests.
+   Still useful to know: the Proxmox version, and any other VM or app to watch.

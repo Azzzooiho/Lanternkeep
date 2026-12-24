@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.0]
+
+- **Projects that describe themselves:** give an address, look at what it says, and add it. Its checks and numbers appear by themselves.
+- **Scheduled jobs can say more:** they may send the same description along with their call.
+- **Contract tester** under Settings, and as `lanternkeep-test-contract`: says in plain words what is wrong with a project's status page.
+- **A kit for new projects:** a text to paste into any project's plan, examples in Python, Node.js, Go and shell, and a demo project.
+- **Order and "needs":** put projects and groups in your own order, and note what a project depends on.
+- **Earlier settings:** every change to a project made in the browser can be put back.
+- **Quick search** with Ctrl+K.
+
 ## [0.2.0]
 
 The first version you can install as a signed release.

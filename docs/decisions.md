@@ -44,3 +44,17 @@ Newest last. Each one says what was chosen and why.
 24. **No way to open the app to the internet.** The old setting for it is gone, and visitors that a proxy or tunnel lets in are
     refused by the address it passes on. A proxy that hides that address can't be noticed.
 25. **Installing it like an app** needs HTTPS in most browsers, so on a home network it is a shortcut. Not built.
+26. **What a project reports becomes ordinary checks** below the check that read it. So status, history and later alerts
+    need no second set of rules, and each check type stays one file.
+27. **A wrong required field refuses the whole reply; a wrong optional field is only left out.** Half a reply could hide a problem.
+28. **A token is tied to one address.** If the address changes, in the browser or in the file, the token isn't sent and has
+    to be typed again. Tokens are encrypted, and don't work after a restore on another machine.
+29. **Numbers from projects are kept every five minutes**, though they are read every minute. 50 numbers per project would
+    otherwise fill most of the database.
+30. **Limits against a project that never stops changing:** per check, 100 vanished checks, 100 vanished numbers and the newest
+    5000 status changes. Older time then counts as unknown in the uptime history.
+31. **"Needs" is only shown for now.** Milestone 3 uses it to find the likely cause. The browser refuses a circle. A
+    file can still make one, which does no harm while it's only shown, but milestone 3 has to expect it.
+32. **The order of projects is in the database**, not in the files, so moving one doesn't rewrite many files.
+33. **The kit is outside the app** (`kit/`). `kit/woodpile` was written from the paste-in text alone and added in the
+    browser, with no change in `app/`. It is the proof that the contract is enough.
