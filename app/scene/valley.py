@@ -79,9 +79,15 @@ def _ridge(points, bottom: float, fill: str) -> str:
     return f'<path d="M{points[0][0]:.0f} {bottom:.0f}' + "".join(f"L{x:.0f} {y:.1f}" for x, y in points) + f'V{bottom:.0f}z" fill="{fill}"/>'
 
 
+LEAF, LEAF_SHADE = ld("#3f6e4e", "#133a3b"), ld("#315a40", "#0b2a2c")
+ROOF, ROOF_SHADE, SLIT = ld("#b04c32", "#c4654a"), ld("#8a3824", "#8c4234"), ld("#6d5a45", "#ffe2a0")
+SUN, STARS, MOON = ld("#fff6dc", "transparent"), ld("transparent", "#e9fbf0"), ld("transparent", "#f3f7dc")
+PATH = ld("#e9ddb4", "#5d8b80")
+
+
 def _tree(x: float, y: float, k: float) -> str:
-    return (f'<g transform="translate({x:.0f} {y:.0f}) scale({k:.2f})"><path d="M-2-6h4v9h-4z" fill="#2a2018"/><path d="M0-52c9 15 15 27 17 41 0 7-34 7-34 0 2-14 8-26 17-41z" fill="{ld("#3f6e4e", "#133a3b")}"/>'
-            f'<path d="M0-52c9 15 15 27 17 41 0 4-9 5-17 5z" fill="{ld("#315a40", "#0b2a2c")}"/></g>')
+    return (f'<g transform="translate({x:.0f} {y:.0f}) scale({k:.2f})"><path d="M-2-6h4v9h-4z" fill="#2a2018"/><path d="M0-52c9 15 15 27 17 41 0 7-34 7-34 0 2-14 8-26 17-41z" fill="{LEAF}"/>'
+            f'<path d="M0-52c9 15 15 27 17 41 0 4-9 5-17 5z" fill="{LEAF_SHADE}"/></g>')
 
 
 def _tower(x: float, y: float, k: float) -> str:
@@ -89,8 +95,8 @@ def _tower(x: float, y: float, k: float) -> str:
     return (f'<g transform="translate({x:.0f} {y:.0f}) scale({k:.3f})"><g class="beam"><path d="M0-168L430-236v112z" fill="url(#ray)"/><path d="M0-168L-340-215v84z" fill="url(#ray2)"/></g>'
             f'<circle cy="-166" r="62" fill="url(#pool)"/><path d="M-90 26C-50-22 50-22 94 26z" fill="{ld(*LAND[0])}"/><path d="M-19 0l6-142h26l6 142z" fill="{stone}"/><path d="M4 0l1-142h8l6 142z" fill="{shade}"/>'
             f'<path d="M-20-142h40l-5-10h-30z" fill="{wood}"/><path d="M-12-178h24v26h-24z" fill="#ffeeb5"/><path d="M-12-178v26M0-178v26M12-178v26" stroke="{wood}" stroke-width="2.5"/>'
-            f'<path d="M-18-178h36L0-204z" fill="{ld("#b04c32", "#c4654a")}"/><path d="M0-178h18L0-204z" fill="{ld("#8a3824", "#8c4234")}"/>'
-            f'<path d="M-5-60h10v15H-5zM-5-104h10v13H-5z" fill="{ld("#6d5a45", "#ffe2a0")}"/><path d="M-6 0v-16a6 6 0 0 1 12 0V0z" fill="#5a3b28"/></g>')
+            f'<path d="M-18-178h36L0-204z" fill="{ROOF}"/><path d="M0-178h18L0-204z" fill="{ROOF_SHADE}"/>'
+            f'<path d="M-5-60h10v15H-5zM-5-104h10v13H-5z" fill="{SLIT}"/><path d="M-6 0v-16a6 6 0 0 1 12 0V0z" fill="#5a3b28"/></g>')
 
 
 def mark_of(status: str) -> str:
@@ -133,15 +139,15 @@ def _land(shape: str, columns: int, rows: int) -> tuple[str, str, tuple[float, f
         return [(left - 5 + (width + 10) * i / 24, -level - high * (math.sin(i * .42 + a) + .45 * math.sin(i * .93 + a * 2.3))) for i in range(25)]
     stars = "".join(f'<circle cx="{left + rnd(i) * width:.0f}" cy="{-above + rnd(i + 99) * above * .72:.0f}" r="{(.7 + rnd(i + 7) * 1.2) * k:.2f}" opacity="{.35 + rnd(i + 3) * .6:.2f}"/>' for i in range(60))
     back = [f'<rect x="{left:.0f}" y="{-above:.0f}" width="{width:.0f}" height="{above + below:.0f}" fill="url(#sky)"/>',
-            f'<circle cx="{moon:.0f}" cy="{-above * .72:.0f}" r="{26 * k:.1f}" fill="{ld("#fff6dc", "transparent")}"/><g fill="{ld("transparent", "#e9fbf0")}">{stars}</g>',
-            f'<path transform="translate({moon:.0f} {-above * .72:.0f}) scale({k:.2f})" d="M0-30a30 30 0 1 0 28 40A24 24 0 0 1 0-30z" fill="{ld("transparent", "#f3f7dc")}"/>',
+            f'<circle cx="{moon:.0f}" cy="{-above * .72:.0f}" r="{26 * k:.1f}" fill="{SUN}"/><g fill="{STARS}">{stars}</g>',
+            f'<path transform="translate({moon:.0f} {-above * .72:.0f}) scale({k:.2f})" d="M0-30a30 30 0 1 0 28 40A24 24 0 0 1 0-30z" fill="{MOON}"/>',
             _ridge(far(58 + 46 * k, 17 * k, 1.1), below, ld("#b9c9b4", "#3a6a69")), _ridge(far(36 + 22 * k, 13 * k, 3.4), below, ld("#9db69f", "#29575a")),
             _tower(width * .2, -40 - 30 * k, k * .92)]
     front = []
     for r in range(rows):
         points = [(x, ground(r, x) - 18) for x in (left - 5 + (width + 10) * i / 32 for i in range(33))]
         path = "".join(f"{'M' if not i else 'L'}{x:.0f} {y + 25:.1f}" for i, (x, y) in enumerate(points))
-        front.append(_ridge(points, below, ld(*LAND[min(r, len(LAND) - 1)])) + f'<path d="{path}" fill="none" stroke="{ld("#e9ddb4", "#5d8b80")}" stroke-width="7" opacity=".28"/>')
+        front.append(_ridge(points, below, ld(*LAND[min(r, len(LAND) - 1)])) + f'<path d="{path}" fill="none" stroke="{PATH}" stroke-width="7" opacity=".28"/>')
     return "".join(back), front, (left, -above, width, above + below)
 
 
@@ -178,7 +184,9 @@ def draw(houses: tuple[House, ...], shape: str, links: bool = True) -> str:
         here[r].add(c)
         body = house(h.kind, h.hue, h.strength, h.status)
         if h.status != "ok":
-            signs.append(f'<g class="sign" transform="translate({x - sign / 2:.1f} {y - (height(h.kind) * k + sign * .8 if h.status != 'unknown' else height(h.kind) * k * .55 + sign / 2):.1f}) scale({sign / 20:.2f})">{mark_of(h.status)}</g>')
+            high = height(h.kind) * k
+            over = high * .55 + sign / 2 if h.status == "unknown" else high + sign * .8  # in the middle of the fog, or above the roof
+            signs.append(f'<g class="sign" transform="translate({x - sign / 2:.1f} {y - over:.1f}) scale({sign / 20:.2f})">{mark_of(h.status)}</g>')
         label = escape(h.label, quote=True)
         body = f'<title>{label}</title><path d="M-54 14V{-height(h.kind)}H54V14z" fill="transparent"/>{body}'
         place = f'data-n="{h.place}" transform="translate({x:.1f} {y:.1f}) scale({k:.2f})"'
